@@ -1,11 +1,15 @@
-import React from "react";
+export function Select({ value, onChange, onValueChange, disabled, children, className = '', ...props }) {
+  const handleChange = (event) => {
+    onValueChange?.(event.target.value);
+    onChange?.(event);
+  };
 
-export function Select({ value, onChange, children, className = "", ...props }) {
   return (
     <select
       value={value}
-      onChange={onChange}
-      className={`border border-gray-300 rounded px-3 py-2 focus:outline-none focus:border-purple-500 ${className}`}
+      onChange={handleChange}
+      disabled={disabled}
+      className={`rounded border border-gray-300 px-3 py-2 focus:border-purple-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
       {...props}
     >
       {children}
@@ -21,15 +25,23 @@ export function SelectItem({ value, children, ...props }) {
   );
 }
 
-export function SelectTrigger({ children, className = "", ...props }) {
-  return <div className={className} {...props}>{children}</div>;
+export function SelectTrigger({ children, className = '', ...props }) {
+  return (
+    <div className={className} {...props}>
+      {children}
+    </div>
+  );
 }
 
-export function SelectContent({ children, className = "", ...props }) {
-  return <div className={className} {...props}>{children}</div>;
+export function SelectContent({ children, className = '', ...props }) {
+  return (
+    <div className={className} {...props}>
+      {children}
+    </div>
+  );
 }
 
 export function SelectValue({ value, options }) {
-  const label = options?.find(opt => opt.value === value)?.label || "";
+  const label = options?.find((opt) => opt.value === value)?.label || '';
   return <span>{label}</span>;
 }

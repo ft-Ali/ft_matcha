@@ -1,0 +1,32 @@
+{
+  "name": "ft_matcha-backend",
+  "version": "1.0.0",
+  "description": "API backend du projet Matcha (site de rencontre)",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "migrate": "node src/db/migrate.js",
+    "migrate:local": "DB_HOST=localhost DB_PORT=5433 node src/db/migrate.js",
+    "seed": "node src/db/seed.js",
+    "seed:force": "node src/db/seed.js --force",
+    "seed:local": "DB_HOST=localhost DB_PORT=5433 node src/db/seed.js",
+    "seed:local:force": "DB_HOST=localhost DB_PORT=5433 node src/db/seed.js --force"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.6",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.4.0",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^1.4.5-lts.1",
+    "nodemailer": "^6.9.13",
+    "pg": "^8.11.5",
+    "socket.io": "^4.7.5"
+  },
+  "license": "ISC"
+}

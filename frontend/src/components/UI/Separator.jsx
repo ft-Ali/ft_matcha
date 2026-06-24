@@ -1,5 +1,3 @@
-export default function Separator({ className = "", ...props }) {
-  return (
-    <hr className={`border-t border-gray-200 my-4 ${className}`} {...props} />
-  );
+export default function Separator({ className = '', ...props }) {
+  return <hr className={`my-4 border-t border-gray-200 ${className}`} {...props} />;
 }

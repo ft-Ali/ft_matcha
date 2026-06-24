@@ -1,10 +1,48 @@
 services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-matcha}
+      POSTGRES_USER: ${DB_USER:-matcha}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-matcha_password}
+    ports:
+      - "5433:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-matcha} -d ${DB_NAME:-matcha}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "4000:4000"
+    volumes:
+      - ./backend:/app
+      - backend_node_modules:/app/node_modules
+
   frontend:
     build: ./frontend
+    environment:
+      VITE_API_PROXY: http://backend:4000
     ports:
-      - "5173:5173"
+      - "5174:5173"
     volumes:
       - ./frontend:/app
       - /app/node_modules
     command: npm run dev
-  
+    depends_on:
+      - backend
+
+volumes:
+  db_data:
+  backend_node_modules:

@@ -1,3 +1,25 @@
-# .env
-nginx/certs/
-frontend/node_modules
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environnement / secrets (exigence sujet : jamais dans Git)
+.env
+**/.env
+!.env.example
+!**/.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Builds
+frontend/build/
+frontend/dist/
+
+# Uploads utilisateurs
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Divers
+.DS_Store
+*.local

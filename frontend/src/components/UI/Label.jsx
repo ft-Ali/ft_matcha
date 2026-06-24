@@ -1,10 +1,6 @@
-export default function Label({ children, htmlFor = "", className = "", ...props }) {
+export default function Label({ children, htmlFor = '', className = '', ...props }) {
   return (
-    <label
-      htmlFor={htmlFor}
-      className={`block text-gray-700 font-medium mb-1 ${className}`}
-      {...props}
-    >
+    <label htmlFor={htmlFor} className={`mb-1 block font-medium text-gray-700 ${className}`} {...props}>
       {children}
     </label>
   );

@@ -1,7 +1,7 @@
-export default function Textarea({ className = "", ...props }) {
+export default function Textarea({ className = '', ...props }) {
   return (
     <textarea
-      className={`border border-gray-300 rounded px-3 py-2 w-full min-h-[80px] focus:outline-none focus:ring-2 focus:ring-pink-500 resize-y ${className}`}
+      className={`min-h-[80px] w-full resize-y rounded border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-pink-500 ${className}`}
       {...props}
     />
   );

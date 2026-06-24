@@ -1,7 +1,7 @@
-export default function Input({ className = "", ...props }) {
+export default function Input({ className = '', ...props }) {
   return (
     <input
-      className={`border border-gray-300 rounded px-3 py-2 focus:outline-none focus:border-purple-500 ${className}`}
+      className={`rounded border border-gray-300 px-3 py-2 focus:border-purple-500 focus:outline-none ${className}`}
       {...props}
     />
   );
