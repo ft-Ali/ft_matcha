@@ -4,6 +4,7 @@ export const profileApi = {
   getMe: () => api.get('/profile/me'),
   updateMe: (data) => api.put('/profile/me', data),
   updateLocation: (data) => api.put('/profile/location', data),
+  locateByIp: () => api.post('/profile/location/ip'),
   getTags: () => api.get('/profile/tags'),
   addTag: (name) => api.post('/profile/tags', { name }),
   removeTag: (name) => api.delete(`/profile/tags/${encodeURIComponent(name)}`),

@@ -1,11 +1,30 @@
 import { query } from '../config/db.js';
 
 export async function insertNotification(userId, fromUserId, type) {
+  const params = [userId, fromUserId, type];
+
+  if (type === 'view') {
+    const { rows } = await query(
+      `INSERT INTO notifications (user_id, from_user_id, type)
+       SELECT $1, $2, $3::varchar
+       WHERE NOT EXISTS (
+         SELECT 1 FROM notifications
+         WHERE user_id = $1
+           AND from_user_id = $2
+           AND type = $3
+           AND created_at > NOW() - INTERVAL '1 day'
+       )
+       RETURNING id`,
+      params
+    );
+    return rows[0]?.id ?? null;
+  }
+
   const { rows } = await query(
     `INSERT INTO notifications (user_id, from_user_id, type)
      VALUES ($1, $2, $3)
      RETURNING id`,
-    [userId, fromUserId, type]
+    params
   );
   return rows[0].id;
 }

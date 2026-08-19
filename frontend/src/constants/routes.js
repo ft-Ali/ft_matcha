@@ -6,6 +6,7 @@ export const ROUTES = {
   MESSAGES: '/messages',
   PROFILE: '/profile',
   SETTINGS: '/settings',
+  ACTIVITY: '/activity',
   VERIFY_EMAIL: '/verify-email',
   FORGOT_PASSWORD: '/forgot-password',
   RESET_PASSWORD: '/reset-password',

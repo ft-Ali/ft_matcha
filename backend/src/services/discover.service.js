@@ -29,7 +29,7 @@ function formatLastSeen(isOnline, lastSeen) {
   return `Il y a ${days}j`;
 }
 
-function mapProfile(row) {
+function mapProfile(row, useGps = true) {
   return {
     id: row.id,
     username: row.username,
@@ -42,8 +42,10 @@ function mapProfile(row) {
     photoUrl: row.photoUrl,
     tags: row.tags || [],
     commonTags: row.commonTags,
-    distance: row.distance_km != null ? Number(row.distance_km.toFixed(1)) : null,
-    locationLabel: [row.neighborhood, row.city].filter(Boolean).join(', ') || null,
+    distance: useGps && row.distance_km != null ? Number(row.distance_km.toFixed(1)) : null,
+    locationLabel: useGps
+      ? ([row.neighborhood, row.city].filter(Boolean).join(', ') || null)
+      : null,
     isOnline: row.isOnline,
     lastActive: formatLastSeen(row.isOnline, row.lastSeen),
   };
@@ -63,9 +65,21 @@ function parseTags(value) {
   return String(value).split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
 }
 
+function parseOptionalNumber(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const num = Number(value);
+  return Number.isNaN(num) ? null : num;
+}
+
 export async function discoverProfiles(userId, queryParams) {
   const viewer = await findUserById(userId);
   if (!viewer) throw ApiError.notFound('Utilisateur introuvable');
+
+  const refLatitude = parseOptionalNumber(queryParams.refLatitude);
+  const refLongitude = parseOptionalNumber(queryParams.refLongitude);
+  if ((refLatitude != null) !== (refLongitude != null)) {
+    throw ApiError.badRequest('Coordonnées de recherche invalides');
+  }
 
   const options = {
     ageMin: parseNumber(queryParams.ageMin, 18, { min: 18, max: 120 }),
@@ -76,6 +90,9 @@ export async function discoverProfiles(userId, queryParams) {
     tags: parseTags(queryParams.tags),
     sortBy: queryParams.sortBy || 'relevance',
     onlineOnly: queryParams.onlineOnly === 'true' || queryParams.onlineOnly === true,
+    useGps: queryParams.useGps !== 'false',
+    refLatitude,
+    refLongitude,
     page: parseNumber(queryParams.page, 1, { min: 1 }),
     limit: parseNumber(queryParams.limit, 24, { min: 1, max: 50 }),
   };
@@ -90,18 +107,21 @@ export async function discoverProfiles(userId, queryParams) {
   const { profiles, total } = await searchProfiles(userId, options);
 
   return {
-    profiles: profiles.map(mapProfile),
+    profiles: profiles.map((row) => mapProfile(row, options.useGps)),
     total,
     page: options.page,
     limit: options.limit,
     sortBy: options.sortBy,
     viewerLocation: {
-      city: viewer.city,
-      neighborhood: viewer.neighborhood,
-      latitude: viewer.latitude,
-      longitude: viewer.longitude,
+      city: options.useGps ? viewer.city : null,
+      neighborhood: options.useGps ? viewer.neighborhood : null,
+      latitude: options.useGps ? viewer.latitude : null,
+      longitude: options.useGps ? viewer.longitude : null,
       locationConsent: viewer.location_consent,
-      label: [viewer.neighborhood, viewer.city].filter(Boolean).join(', ') || null,
+      label: options.useGps
+        ? ([viewer.neighborhood, viewer.city].filter(Boolean).join(', ') || null)
+        : null,
+      useGps: options.useGps,
     },
   };
 }

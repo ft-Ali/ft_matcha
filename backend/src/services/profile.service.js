@@ -29,7 +29,8 @@ import {
   getAllTags,
 } from '../queries/tag.queries.js';
 import { computeFameScore } from './fame.service.js';
-import { reverseGeocode } from '../utils/geocoding.js';
+import { reverseGeocode, stripHouseNumber, hasValidCoordinates } from '../utils/geocoding.js';
+import { locateByIp } from '../utils/ip-geolocation.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UPLOADS_DIR = path.join(__dirname, '..', '..', 'uploads');
@@ -116,13 +117,13 @@ export async function updateLocation(userId, data) {
   const longitude = data.longitude !== undefined ? data.longitude : existing.longitude;
   let city = data.city !== undefined ? (data.city?.trim() || null) : existing.city;
   let neighborhood = data.neighborhood !== undefined
-    ? (data.neighborhood?.trim() || null)
+    ? (stripHouseNumber(data.neighborhood) || null)
     : existing.neighborhood;
   const locationConsent = data.locationConsent !== undefined
     ? Boolean(data.locationConsent)
     : existing.location_consent;
 
-  const hasGps = latitude != null && longitude != null;
+  const hasGps = hasValidCoordinates(latitude, longitude);
   const coordsUpdated = data.latitude !== undefined || data.longitude !== undefined;
 
   if (hasGps && (coordsUpdated || !city)) {
@@ -149,6 +150,34 @@ export async function updateLocation(userId, data) {
     city,
     neighborhood,
     locationConsent: effectiveConsent,
+  });
+
+  return getMyProfile(userId);
+}
+
+export async function locateUserByIp(userId, ip) {
+  const existing = await findUserById(userId);
+  if (!existing) throw ApiError.notFound('Utilisateur introuvable');
+
+  const geo = await locateByIp(ip);
+  if (!geo) {
+    throw ApiError.badRequest('Localisation par IP indisponible');
+  }
+
+  let { city } = geo;
+  let neighborhood = null;
+  if (!city) {
+    const reverse = await reverseGeocode(geo.latitude, geo.longitude);
+    city = reverse.city || geo.region || null;
+    neighborhood = reverse.neighborhood || null;
+  }
+
+  await updateUserLocation(userId, {
+    latitude: geo.latitude,
+    longitude: geo.longitude,
+    city,
+    neighborhood,
+    locationConsent: false,
   });
 
   return getMyProfile(userId);
@@ -187,10 +216,14 @@ export async function uploadPhoto(userId, file) {
 
   const isFirst = count === 0;
   const url = `/uploads/${file.filename}`;
-  const photo = await createPhoto(userId, url, isFirst);
-
-  if (isFirst) {
-    await setPhotoAsProfile(photo.id, userId);
+  try {
+    const photo = await createPhoto(userId, url, isFirst);
+    if (isFirst) {
+      await setPhotoAsProfile(photo.id, userId);
+    }
+  } catch (error) {
+    await fs.unlink(path.join(UPLOADS_DIR, file.filename)).catch(() => {});
+    throw error;
   }
 
   return getMyProfile(userId);

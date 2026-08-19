@@ -1,8 +1,10 @@
 import { asyncHandler } from '../utils/ApiError.js';
+import { getClientIp } from '../utils/ip-geolocation.js';
 import {
   getMyProfile,
   updateProfile,
   updateLocation,
+  locateUserByIp,
   listTags,
   addUserTag,
   removeUserTag,
@@ -26,6 +28,11 @@ export const updateProfileHandler = asyncHandler(async (req, res) => {
 export const updateLocationHandler = asyncHandler(async (req, res) => {
   const profile = await updateLocation(req.userId, req.body);
   res.json({ message: 'Localisation mise à jour', profile });
+});
+
+export const locateByIpHandler = asyncHandler(async (req, res) => {
+  const profile = await locateUserByIp(req.userId, getClientIp(req));
+  res.json({ message: 'Localisation approximative enregistrée', profile });
 });
 
 export const getTagsHandler = asyncHandler(async (_req, res) => {

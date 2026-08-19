@@ -1,4 +1,5 @@
 import { query } from '../config/db.js';
+import { hasValidCoordinates } from '../utils/geocoding.js';
 import { getPhotosByUserId } from './photo.queries.js';
 import { getTagsByUserId } from './tag.queries.js';
 
@@ -92,19 +93,27 @@ export async function getProfileStats(userId) {
 
 export async function getProfileViews(userId, limit = 20) {
   const { rows } = await query(
-    `SELECT DISTINCT ON (v.visitor_id)
-       u.id,
-       u.username,
-       u.first_name AS "firstName",
-       u.last_name AS "lastName",
-       u.fame_rating AS "fameRating",
-       p.url AS "photoUrl",
-       v.created_at AS "viewedAt"
-     FROM visits v
-     JOIN users u ON u.id = v.visitor_id
-     LEFT JOIN photos p ON p.id = u.profile_photo_id
-     WHERE v.visited_id = $1
-     ORDER BY v.visitor_id, v.created_at DESC
+    `SELECT *
+     FROM (
+       SELECT DISTINCT ON (v.visitor_id)
+         u.id,
+         u.username,
+         u.first_name AS "firstName",
+         u.last_name AS "lastName",
+         u.birth_date AS "birthDate",
+         u.city,
+         u.neighborhood,
+         u.is_online AS "isOnline",
+         u.fame_rating AS "fameRating",
+         p.url AS "photoUrl",
+         v.created_at AS "viewedAt"
+       FROM visits v
+       JOIN users u ON u.id = v.visitor_id
+       LEFT JOIN photos p ON p.id = u.profile_photo_id
+       WHERE v.visited_id = $1
+       ORDER BY v.visitor_id, v.created_at DESC
+     ) AS views
+     ORDER BY "viewedAt" DESC
      LIMIT $2`,
     [userId, limit]
   );
@@ -145,12 +154,13 @@ function buildLocationLabel(user) {
   const parts = [user.neighborhood, user.city].filter(Boolean);
   if (parts.length > 0) return parts.join(', ');
 
+  if (!user.location_consent || !hasValidCoordinates(user.latitude, user.longitude)) {
+    return null;
+  }
+
   const lat = Number(user.latitude);
   const lng = Number(user.longitude);
-  if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
-    return `Position GPS (${lat.toFixed(2)}, ${lng.toFixed(2)})`;
-  }
-  return null;
+  return `Position GPS (${lat.toFixed(2)}, ${lng.toFixed(2)})`;
 }
 
 function buildProfileCompleteness(user, photos) {
@@ -162,7 +172,7 @@ function buildProfileCompleteness(user, photos) {
     location: Boolean(
       user.city?.trim()
       || user.neighborhood?.trim()
-      || (user.latitude != null && user.longitude != null)
+      || hasValidCoordinates(user.latitude, user.longitude)
     ),
   };
 

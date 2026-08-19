@@ -1,3 +1,26 @@
+export function hasValidCoordinates(latitude, longitude) {
+  if (latitude == null || longitude == null) return false;
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  if (Number.isNaN(lat) || Number.isNaN(lng)) return false;
+  if (lat === 0 && lng === 0) return false;
+  return true;
+}
+
+export function stripHouseNumber(value) {
+  if (!value) return null;
+  const trimmed = value.trim();
+  const withoutNumber = trimmed.replace(/^\d+(?:\s*(?:bis|ter|quater|a|b))?\s+/i, '').trim();
+  return withoutNumber || trimmed;
+}
+
+function extractNeighborhood(props) {
+  if (!props) return null;
+  if (props.street) return props.street.trim();
+  const fromName = props.name && props.name !== props.city ? props.name : null;
+  return stripHouseNumber(fromName);
+}
+
 async function reverseGeocodeFrance(latitude, longitude) {
   const url = new URL('https://api-adresse.data.gouv.fr/reverse/');
   url.searchParams.set('lat', String(latitude));
@@ -13,8 +36,8 @@ async function reverseGeocodeFrance(latitude, longitude) {
   const feature = data.features?.[0];
   if (!feature?.properties) return null;
 
-  const { city, name, citycode } = feature.properties;
-  const neighborhood = name && name !== city ? name : null;
+  const { city, citycode } = feature.properties;
+  const neighborhood = extractNeighborhood(feature.properties);
 
   return {
     city: city || null,

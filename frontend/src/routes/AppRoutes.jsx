@@ -12,6 +12,7 @@ import VerifyEmailPage from '@/pages/VerifyEmailPage';
 import ForgotPasswordPage from '@/pages/ForgotPasswordPage';
 import ResetPasswordPage from '@/pages/ResetPasswordPage';
 import UserProfilePage from '@/pages/UserProfilePage';
+import ActivityPage from '@/pages/ActivityPage';
 
 function Protected({ children }) {
   return <ProtectedRoute>{children}</ProtectedRoute>;
@@ -31,6 +32,7 @@ export default function AppRoutes() {
       <Route path={ROUTES.PROFILE} element={<Protected><ProfilePage /></Protected>} />
       <Route path={ROUTES.USER_PROFILE} element={<Protected><UserProfilePage /></Protected>} />
       <Route path={ROUTES.SETTINGS} element={<Protected><SettingsPage /></Protected>} />
+      <Route path={ROUTES.ACTIVITY} element={<Protected><ActivityPage /></Protected>} />
     </Routes>
   );
 }

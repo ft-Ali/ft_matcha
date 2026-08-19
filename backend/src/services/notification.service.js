@@ -34,6 +34,7 @@ async function pushRealtime(userId, notification) {
 
 export async function notify(userId, fromUserId, type) {
   const id = await insertNotification(userId, fromUserId, type);
+  if (!id) return null;
   const row = await findNotificationById(id, userId);
   const notification = mapNotification(row);
   await pushRealtime(userId, notification);

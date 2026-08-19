@@ -28,6 +28,9 @@ export async function searchProfiles(viewerId, options) {
     tags = [],
     sortBy = 'relevance',
     onlineOnly = false,
+    useGps = true,
+    refLatitude = null,
+    refLongitude = null,
     page = 1,
     limit = 24,
   } = options;
@@ -49,11 +52,19 @@ export async function searchProfiles(viewerId, options) {
     onlineOnly,
     limit,
     offset,
+    useGps,
+    refLatitude,
+    refLongitude,
   ];
 
   const { rows } = await query(
     `WITH viewer AS (
-       SELECT * FROM users WHERE id = $1
+       SELECT
+         u.*,
+         COALESCE($12::double precision, u.latitude) AS search_latitude,
+         COALESCE($13::double precision, u.longitude) AS search_longitude
+       FROM users u
+       WHERE u.id = $1
      )
      SELECT
        u.id,
@@ -72,23 +83,23 @@ export async function searchProfiles(viewerId, options) {
        COALESCE(tag_data.tags, ARRAY[]::text[]) AS tags,
        COALESCE(tag_data.common_tags, 0)::int AS "commonTags",
        CASE
-         WHEN viewer.latitude IS NOT NULL AND u.latitude IS NOT NULL THEN
+         WHEN $11::boolean = true AND viewer.search_latitude IS NOT NULL AND u.latitude IS NOT NULL THEN
            6371 * acos(LEAST(1.0, GREATEST(-1.0,
-             cos(radians(viewer.latitude)) * cos(radians(u.latitude))
-             * cos(radians(u.longitude) - radians(viewer.longitude))
-             + sin(radians(viewer.latitude)) * sin(radians(u.latitude))
+             cos(radians(viewer.search_latitude)) * cos(radians(u.latitude))
+             * cos(radians(u.longitude) - radians(viewer.search_longitude))
+             + sin(radians(viewer.search_latitude)) * sin(radians(u.latitude))
            )))
        END AS distance_km,
        (
          COALESCE(tag_data.common_tags, 0) * 10
          + (u.fame_rating::float / 5)
          + CASE
-             WHEN viewer.latitude IS NOT NULL AND u.latitude IS NOT NULL THEN
+             WHEN $11::boolean = true AND viewer.search_latitude IS NOT NULL AND u.latitude IS NOT NULL THEN
                GREATEST(0, 100 - (
                  6371 * acos(LEAST(1.0, GREATEST(-1.0,
-                   cos(radians(viewer.latitude)) * cos(radians(u.latitude))
-                   * cos(radians(u.longitude) - radians(viewer.longitude))
-                   + sin(radians(viewer.latitude)) * sin(radians(u.latitude))
+                   cos(radians(viewer.search_latitude)) * cos(radians(u.latitude))
+                   * cos(radians(u.longitude) - radians(viewer.search_longitude))
+                   + sin(radians(viewer.search_latitude)) * sin(radians(u.latitude))
                  )))
                )) / 5
              ELSE 0
@@ -147,12 +158,13 @@ export async function searchProfiles(viewerId, options) {
          )
        )
        AND (
-         viewer.latitude IS NULL OR u.latitude IS NULL
+         $11::boolean = false
+         OR viewer.search_latitude IS NULL OR u.latitude IS NULL
          OR (
            6371 * acos(LEAST(1.0, GREATEST(-1.0,
-             cos(radians(viewer.latitude)) * cos(radians(u.latitude))
-             * cos(radians(u.longitude) - radians(viewer.longitude))
-             + sin(radians(viewer.latitude)) * sin(radians(u.latitude))
+             cos(radians(viewer.search_latitude)) * cos(radians(u.latitude))
+             * cos(radians(u.longitude) - radians(viewer.search_longitude))
+             + sin(radians(viewer.search_latitude)) * sin(radians(u.latitude))
            ))) <= $6
          )
        )
@@ -163,7 +175,12 @@ export async function searchProfiles(viewerId, options) {
 
   const { rows: countRows } = await query(
     `WITH viewer AS (
-       SELECT * FROM users WHERE id = $1
+       SELECT
+         u.*,
+         COALESCE($10::double precision, u.latitude) AS search_latitude,
+         COALESCE($11::double precision, u.longitude) AS search_longitude
+       FROM users u
+       WHERE u.id = $1
      )
      SELECT COUNT(*)::int AS total
      FROM users u
@@ -209,12 +226,13 @@ export async function searchProfiles(viewerId, options) {
          )
        )
        AND (
-         viewer.latitude IS NULL OR u.latitude IS NULL
+         $9::boolean = false
+         OR viewer.search_latitude IS NULL OR u.latitude IS NULL
          OR (
            6371 * acos(LEAST(1.0, GREATEST(-1.0,
-             cos(radians(viewer.latitude)) * cos(radians(u.latitude))
-             * cos(radians(u.longitude) - radians(viewer.longitude))
-             + sin(radians(viewer.latitude)) * sin(radians(u.latitude))
+             cos(radians(viewer.search_latitude)) * cos(radians(u.latitude))
+             * cos(radians(u.longitude) - radians(viewer.search_longitude))
+             + sin(radians(viewer.search_latitude)) * sin(radians(u.latitude))
            ))) <= $6
          )
        )`,
@@ -227,6 +245,9 @@ export async function searchProfiles(viewerId, options) {
       maxDistance,
       tagList,
       onlineOnly,
+      useGps,
+      refLatitude,
+      refLongitude,
     ]
   );
 

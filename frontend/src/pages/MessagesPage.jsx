@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import AppLayout from '@/components/layout/AppLayout';
-import PageHeader from '@/components/layout/PageHeader';
 import {
   Avatar,
   AvatarFallback,
   AvatarImage,
-  Badge,
   Button,
   Card,
   CardContent,
   Input,
   Textarea,
 } from '@/components/ui';
+import { IconArrowRight, IconMessage } from '@/components/icons/Icons';
 import { messagesApi } from '@/api/messages';
+import { ROUTES } from '@/constants/routes';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSocket } from '@/contexts/SocketContext';
 
@@ -30,14 +30,20 @@ function formatMessageTime(dateStr) {
   return date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
 }
 
-function photoSrc(url) {
-  if (!url) return undefined;
-  return url.startsWith('http') ? url : url;
+function MessagesSkeleton() {
+  return (
+    <div className="mx-auto max-w-4xl animate-pulse space-y-4 px-4 py-6" aria-busy="true">
+      <div className="h-6 w-40 rounded bg-purple-100" />
+      <div className="h-20 rounded-2xl bg-purple-100" />
+      <div className="h-[480px] rounded-2xl bg-pink-50" />
+    </div>
+  );
 }
 
 export default function MessagesPage() {
   const { user } = useAuth();
   const { socket } = useSocket();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
   const [conversations, setConversations] = useState([]);
@@ -69,11 +75,11 @@ export default function MessagesPage() {
       };
 
       const updated = prev.map((c) =>
-        c.id === partnerId ? { ...c, ...preview } : c
+        c.id === partnerId ? { ...c, ...preview } : c,
       );
 
       return updated.sort(
-        (a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0)
+        (a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0),
       );
     });
   }, [user?.id, selectedChatId]);
@@ -94,7 +100,12 @@ export default function MessagesPage() {
         const withParam = Number(searchParams.get('with'));
         if (withParam && list.some((c) => c.id === withParam)) {
           setSelectedChatId(withParam);
-        } else if (list.length > 0 && !selectedChatId) {
+        } else if (
+          list.length > 0
+          && !selectedChatId
+          && typeof window !== 'undefined'
+          && window.matchMedia('(min-width: 768px)').matches
+        ) {
           setSelectedChatId(list[0].id);
         }
       })
@@ -127,7 +138,7 @@ export default function MessagesPage() {
     socket?.emit('message:read', { senderId: selectedChatId });
 
     setConversations((prev) =>
-      prev.map((c) => (c.id === selectedChatId ? { ...c, unreadCount: 0 } : c))
+      prev.map((c) => (c.id === selectedChatId ? { ...c, unreadCount: 0 } : c)),
     );
 
     return () => { cancelled = true; };
@@ -151,13 +162,13 @@ export default function MessagesPage() {
 
     const onUserOnline = ({ userId }) => {
       setConversations((prev) =>
-        prev.map((c) => (c.id === userId ? { ...c, isOnline: true, lastActive: 'En ligne' } : c))
+        prev.map((c) => (c.id === userId ? { ...c, isOnline: true, lastActive: 'En ligne' } : c)),
       );
     };
 
     const onUserOffline = ({ userId }) => {
       setConversations((prev) =>
-        prev.map((c) => (c.id === userId ? { ...c, isOnline: false, lastActive: 'Hors ligne' } : c))
+        prev.map((c) => (c.id === userId ? { ...c, isOnline: false, lastActive: 'Hors ligne' } : c)),
       );
     };
 
@@ -179,7 +190,7 @@ export default function MessagesPage() {
   const selectedConversation = conversations.find((c) => c.id === selectedChatId);
   const filteredConversations = conversations.filter((c) =>
     c.displayName.toLowerCase().includes(searchTerm.toLowerCase())
-    || c.username.toLowerCase().includes(searchTerm.toLowerCase())
+    || c.username.toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
   const handleSendMessage = async () => {
@@ -214,123 +225,160 @@ export default function MessagesPage() {
     }
   };
 
+  const initials = (name) => name.split(' ').map((n) => n[0]).join('').slice(0, 2);
+
+  if (loading) {
+    return (
+      <AppLayout>
+        <MessagesSkeleton />
+      </AppLayout>
+    );
+  }
+
   return (
     <AppLayout>
-      <PageHeader
-        title="Messages"
-        subtitle="Discutez avec vos matchs"
-        backLabel="← Retour"
-        maxWidth="max-w-7xl"
-      />
+      <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 pb-24 md:pb-8">
+        <button
+          type="button"
+          onClick={() => navigate(ROUTES.DASHBOARD)}
+          className="w-fit text-sm font-medium text-purple-600 hover:text-purple-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
+        >
+          <span className="sm:hidden">← Retour</span>
+          <span className="hidden sm:inline">← Retour au dashboard</span>
+        </button>
 
-      <div className="mx-auto max-w-7xl px-4 py-6">
+        <header className="rounded-2xl border border-purple-100 bg-white/80 px-4 py-4 shadow-sm backdrop-blur-sm">
+          <p className="text-xs text-gray-500">Conversations</p>
+          <h1 className="text-xl font-bold">
+            <span className="bg-gradient-to-r from-pink-600 to-purple-600 bg-clip-text text-transparent">
+              Messages
+            </span>
+          </h1>
+        </header>
+
         {error && (
-          <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>
+          <p className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>
         )}
 
-        <div className="grid h-[calc(100vh-200px)] gap-6 lg:grid-cols-3">
-          <Card className="overflow-hidden border-purple-100 bg-white/60 backdrop-blur-sm lg:col-span-1">
-            <CardContent className="flex h-full flex-col p-0">
-              <div className="border-b border-purple-100 p-4">
+        <Card className="overflow-hidden rounded-2xl border-purple-100 bg-white/80 shadow-sm backdrop-blur-sm">
+          <CardContent className="flex h-[min(72vh,640px)] min-h-[420px] flex-col p-0 md:flex-row">
+            <aside className={`flex w-full flex-col border-purple-50 md:w-[38%] md:border-r ${
+              selectedChatId ? 'hidden md:flex' : 'flex'
+            }`}
+            >
+              <div className="border-b border-purple-50 p-3">
                 <Input
-                  placeholder="Rechercher une conversation..."
+                  placeholder="Rechercher..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="border-purple-200 focus:border-purple-500"
+                  className="border-purple-100 text-sm focus:border-purple-300"
                 />
               </div>
 
               <div className="flex-1 overflow-y-auto">
-                {loading && (
-                  <p className="p-4 text-center text-sm text-gray-500">Chargement...</p>
-                )}
-                {!loading && filteredConversations.length === 0 && (
-                  <p className="p-4 text-center text-sm text-gray-500">
-                    Aucune conversation. Faites un match pour discuter !
-                  </p>
-                )}
-                {filteredConversations.map((conversation) => (
-                  <button
-                    key={conversation.id}
-                    type="button"
-                    onClick={() => setSelectedChatId(conversation.id)}
-                    className={`w-full border-b border-purple-50 p-4 text-left transition-colors hover:bg-purple-50 ${
-                      selectedChatId === conversation.id ? 'bg-gradient-to-r from-pink-50 to-purple-50' : ''
-                    }`}
-                  >
-                    <div className="flex items-center space-x-3">
-                      <div className="relative">
-                        <Avatar className="h-12 w-12 border-2 border-purple-200">
-                          <AvatarImage src={photoSrc(conversation.photoUrl)} alt={conversation.displayName} />
-                          <AvatarFallback>
-                            {conversation.displayName
-                              .split(' ')
-                              .map((n) => n[0])
-                              .join('')}
-                          </AvatarFallback>
-                        </Avatar>
-                        {conversation.isOnline && (
-                          <div className="absolute -bottom-1 -right-1 h-4 w-4 rounded-full border-2 border-white bg-green-500" />
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="mb-1 flex items-center justify-between">
-                          <h3 className="truncate font-semibold text-gray-800">{conversation.displayName}</h3>
-                          <span className="text-xs text-gray-500">
-                            {formatMessageTime(conversation.lastMessageAt)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <p className="truncate text-sm text-gray-600">
-                            {conversation.lastMessage || 'Nouveau match — dites bonjour !'}
-                          </p>
-                          {conversation.unreadCount > 0 && (
-                            <Badge className="ml-2 bg-red-500 text-xs text-white">
-                              {conversation.unreadCount}
-                            </Badge>
-                          )}
-                        </div>
-                      </div>
+                {filteredConversations.length === 0 ? (
+                  <div className="px-4 py-10 text-center">
+                    <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-purple-100">
+                      <IconMessage className="h-6 w-6 text-purple-600" aria-hidden />
                     </div>
-                  </button>
-                ))}
+                    <p className="text-sm font-medium text-gray-800">Aucune conversation</p>
+                    <p className="mt-1 text-xs text-gray-500">Faites un match pour discuter</p>
+                    <Button size="sm" className="mt-4" onClick={() => navigate(ROUTES.LIKES)}>
+                      Voir mes matchs
+                    </Button>
+                  </div>
+                ) : (
+                  <ul>
+                    {filteredConversations.map((conversation) => {
+                      const isActive = selectedChatId === conversation.id;
+                      return (
+                        <li key={conversation.id} className="border-b border-purple-50 last:border-0">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedChatId(conversation.id)}
+                            className={`flex w-full items-center gap-3 px-3 py-3 text-left transition-colors ${
+                              isActive ? 'bg-purple-50/80' : 'hover:bg-purple-50/50'
+                            }`}
+                          >
+                            <div className="relative shrink-0">
+                              <Avatar className="h-11 w-11 border border-purple-100">
+                                {conversation.photoUrl && (
+                                  <AvatarImage src={conversation.photoUrl} alt="" />
+                                )}
+                                <AvatarFallback className="text-xs font-medium">
+                                  {initials(conversation.displayName)}
+                                </AvatarFallback>
+                              </Avatar>
+                              {conversation.isOnline && (
+                                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" aria-hidden />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="truncate text-sm font-medium text-gray-800">
+                                  {conversation.displayName}
+                                </p>
+                                <span className="shrink-0 text-[10px] text-gray-400">
+                                  {formatMessageTime(conversation.lastMessageAt)}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="truncate text-xs text-gray-500">
+                                  {conversation.lastMessage || 'Nouveau match — dites bonjour !'}
+                                </p>
+                                {conversation.unreadCount > 0 && (
+                                  <span className="shrink-0 rounded-full bg-pink-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                    {conversation.unreadCount > 9 ? '9+' : conversation.unreadCount}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
-            </CardContent>
-          </Card>
+            </aside>
 
-          <Card className="overflow-hidden border-purple-100 bg-white/60 backdrop-blur-sm lg:col-span-2">
-            <CardContent className="flex h-full flex-col p-0">
+            <section className={`flex min-w-0 flex-1 flex-col ${
+              selectedChatId ? 'flex' : 'hidden md:flex'
+            }`}
+            >
               {selectedConversation ? (
                 <>
-                  <div className="border-b border-purple-100 bg-gradient-to-r from-pink-50 to-purple-50 p-4">
-                    <div className="flex items-center space-x-3">
-                      <Avatar className="h-10 w-10 border-2 border-purple-200">
-                        <AvatarImage
-                          src={photoSrc(selectedConversation.photoUrl)}
-                          alt={selectedConversation.displayName}
-                        />
-                        <AvatarFallback>
-                          {selectedConversation.displayName
-                            .split(' ')
-                            .map((n) => n[0])
-                            .join('')}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div>
-                        <h3 className="font-semibold text-gray-800">{selectedConversation.displayName}</h3>
-                        <p className="text-sm text-gray-600">{selectedConversation.lastActive}</p>
-                      </div>
+                  <div className="flex items-center gap-3 border-b border-purple-50 px-3 py-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedChatId(null)}
+                      className="text-sm font-medium text-purple-600 md:hidden"
+                    >
+                      ←
+                    </button>
+                    <Avatar className="h-9 w-9 border border-purple-100">
+                      {selectedConversation.photoUrl && (
+                        <AvatarImage src={selectedConversation.photoUrl} alt="" />
+                      )}
+                      <AvatarFallback className="text-xs font-medium">
+                        {initials(selectedConversation.displayName)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-gray-800">
+                        {selectedConversation.displayName}
+                      </p>
+                      <p className="text-xs text-gray-500">{selectedConversation.lastActive}</p>
                     </div>
                   </div>
 
-                  <div className="flex-1 space-y-4 overflow-y-auto p-4">
+                  <div className="flex-1 space-y-3 overflow-y-auto bg-gradient-to-b from-purple-50/30 to-transparent p-4">
                     {threadLoading && (
-                      <p className="text-center text-sm text-gray-500">Chargement des messages...</p>
+                      <p className="text-center text-sm text-gray-500">Chargement...</p>
                     )}
                     {!threadLoading && messages.length === 0 && (
                       <p className="text-center text-sm text-gray-500">
-                        Envoyez le premier message à {selectedConversation.displayName} !
+                        Envoyez le premier message à {selectedConversation.displayName}
                       </p>
                     )}
                     {messages.map((message) => {
@@ -338,14 +386,14 @@ export default function MessagesPage() {
                       return (
                         <div key={message.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
                           <div
-                            className={`max-w-xs rounded-2xl px-4 py-2 lg:max-w-md ${
+                            className={`max-w-[85%] rounded-2xl px-3.5 py-2 sm:max-w-[75%] ${
                               isMe
                                 ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white'
-                                : 'border border-purple-100 bg-white text-gray-800'
+                                : 'border border-purple-100 bg-white text-gray-800 shadow-sm'
                             }`}
                           >
-                            <p className="text-sm">{message.content}</p>
-                            <p className={`mt-1 text-xs ${isMe ? 'text-pink-100' : 'text-gray-500'}`}>
+                            <p className="whitespace-pre-wrap text-sm">{message.content}</p>
+                            <p className={`mt-1 text-[10px] ${isMe ? 'text-pink-100' : 'text-gray-400'}`}>
                               {formatMessageTime(message.createdAt)}
                             </p>
                           </div>
@@ -355,35 +403,41 @@ export default function MessagesPage() {
                     <div ref={messagesEndRef} />
                   </div>
 
-                  <div className="border-t border-purple-100 bg-white/80 p-4">
-                    <div className="flex space-x-3">
+                  <div className="border-t border-purple-50 bg-white/90 p-3">
+                    <div className="flex items-end gap-2">
                       <Textarea
                         value={newMessage}
                         onChange={(e) => setNewMessage(e.target.value)}
                         onKeyPress={handleKeyPress}
-                        placeholder="Tapez votre message..."
-                        className="max-h-[120px] min-h-[40px] flex-1 resize-none border-purple-200 focus:border-purple-500"
+                        placeholder="Votre message..."
+                        className="max-h-28 min-h-[40px] flex-1 resize-none border-purple-100 text-sm focus:border-purple-300"
                         rows={1}
                       />
-                      <Button onClick={handleSendMessage} disabled={!newMessage.trim()} className="px-6">
-                        📤
+                      <Button
+                        onClick={handleSendMessage}
+                        disabled={!newMessage.trim()}
+                        size="sm"
+                        className="h-10 w-10 shrink-0 rounded-full p-0"
+                        aria-label="Envoyer"
+                      >
+                        <IconArrowRight className="h-4 w-4" aria-hidden />
                       </Button>
                     </div>
                   </div>
                 </>
               ) : (
-                <div className="flex flex-1 items-center justify-center">
-                  <div className="text-center">
-                    <div className="mb-4 text-6xl">💬</div>
-                    <h3 className="mb-2 text-xl font-semibold text-gray-800">Sélectionnez une conversation</h3>
-                    <p className="text-gray-600">Choisissez un match pour commencer à discuter</p>
+                <div className="flex flex-1 flex-col items-center justify-center px-4 text-center">
+                  <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-purple-100">
+                    <IconMessage className="h-6 w-6 text-purple-600" aria-hidden />
                   </div>
+                  <p className="text-sm font-medium text-gray-800">Sélectionnez une conversation</p>
+                  <p className="mt-1 text-xs text-gray-500">Choisissez un match pour commencer à discuter</p>
                 </div>
               )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+            </section>
+          </CardContent>
+        </Card>
+      </main>
     </AppLayout>
   );
 }

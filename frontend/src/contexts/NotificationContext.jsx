@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { notificationsApi } from '@/api/notifications';
+import { ROUTES } from '@/constants/routes';
 import { useAuth } from '@/contexts/AuthContext';
 import { useSocket } from '@/contexts/SocketContext';
 
@@ -21,6 +22,27 @@ export function getNotificationLabel(notification) {
     default:
       return 'Nouvelle activité';
   }
+}
+
+export function formatNotificationTime(dateStr) {
+  if (!dateStr) return '';
+  const diffMs = Date.now() - new Date(dateStr).getTime();
+  const minutes = Math.floor(diffMs / 60000);
+  if (minutes < 1) return 'À l\'instant';
+  if (minutes < 60) return `Il y a ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Il y a ${hours}h`;
+  return `Il y a ${Math.floor(hours / 24)}j`;
+}
+
+export function getNotificationRoute(notification) {
+  const userId = notification.fromUser?.id;
+  if (!userId) return ROUTES.DASHBOARD;
+  if (notification.type === 'message') return `${ROUTES.MESSAGES}?with=${userId}`;
+  if (notification.type === 'like' || notification.type === 'match' || notification.type === 'unlike') {
+    return ROUTES.LIKES;
+  }
+  return ROUTES.USER_PROFILE.replace(':id', userId);
 }
 
 export function NotificationProvider({ children }) {
@@ -60,6 +82,17 @@ export function NotificationProvider({ children }) {
     const onNew = ({ notification, unreadCount: count }) => {
       setNotifications((prev) => {
         if (prev.some((n) => n.id === notification.id)) return prev;
+        if (
+          notification.type === 'view'
+          && notification.fromUser?.id
+          && prev.some((n) =>
+            n.type === 'view'
+            && n.fromUser?.id === notification.fromUser.id
+            && Date.now() - new Date(n.createdAt).getTime() < 60_000
+          )
+        ) {
+          return prev;
+        }
         return [notification, ...prev];
       });
       if (typeof count === 'number') {

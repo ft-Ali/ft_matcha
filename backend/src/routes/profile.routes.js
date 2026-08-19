@@ -7,6 +7,7 @@ import {
   getProfile,
   updateProfileHandler,
   updateLocationHandler,
+  locateByIpHandler,
   getTagsHandler,
   addTagHandler,
   removeTagHandler,
@@ -24,6 +25,7 @@ router.use(authenticate);
 router.get('/me', getProfile);
 router.put('/me', updateProfileHandler);
 router.put('/location', updateLocationHandler);
+router.post('/location/ip', locateByIpHandler);
 
 router.get('/tags', getTagsHandler);
 router.post('/tags', addTagHandler);

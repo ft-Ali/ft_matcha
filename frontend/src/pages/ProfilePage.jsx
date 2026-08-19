@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import AppLayout from '@/components/layout/AppLayout';
-import PageHeader from '@/components/layout/PageHeader';
 import {
-  Badge,
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
   Button,
   Card,
   CardContent,
-  CardHeader,
-  CardTitle,
   Input,
   Label,
   Select,
@@ -15,9 +15,11 @@ import {
   Separator,
   Textarea,
 } from '@/components/ui';
+import { IconMapPin, IconStar } from '@/components/icons/Icons';
+import { ROUTES } from '@/constants/routes';
 import { profileApi } from '@/api/profile';
 import { useAuth } from '@/contexts/AuthContext';
-import { reverseGeocode } from '@/utils/geocoding';
+import { forwardGeocode, reverseGeocode, stripHouseNumber } from '@/utils/geocoding';
 
 const POPULAR_TAGS = [
   'randonnée', 'photographie', 'voyage', 'cuisine', 'yoga', 'vegan', 'geek',
@@ -36,12 +38,33 @@ const emptyForm = {
   neighborhood: '',
 };
 
+function ProfileSkeleton() {
+  return (
+    <div className="mx-auto max-w-4xl animate-pulse space-y-4 px-4 py-6" aria-busy="true">
+      <div className="h-24 rounded-2xl bg-purple-100" />
+      <div className="h-40 rounded-2xl bg-pink-50" />
+      <div className="h-48 rounded-2xl bg-purple-50" />
+      <div className="h-32 rounded-2xl bg-indigo-50" />
+    </div>
+  );
+}
+
+function Section({ title, children }) {
+  return (
+    <section>
+      <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-purple-600">{title}</h2>
+      <Card className="rounded-2xl border-purple-100 bg-white/80 shadow-sm backdrop-blur-sm">
+        <CardContent className="p-4">{children}</CardContent>
+      </Card>
+    </section>
+  );
+}
+
 export default function ProfilePage() {
+  const navigate = useNavigate();
   const { refreshUser } = useAuth();
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState(emptyForm);
-  const [views, setViews] = useState([]);
-  const [likesReceived, setLikesReceived] = useState([]);
   const [newTag, setNewTag] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -51,6 +74,7 @@ export default function ProfilePage() {
   const fileInputRef = useRef(null);
   const skipAutoSave = useRef(true);
   const skipLocationSave = useRef(true);
+  const ipFallbackTried = useRef(false);
 
   const syncFormFromProfile = useCallback((data) => {
     setForm({
@@ -71,14 +95,8 @@ export default function ProfilePage() {
     setLoading(true);
     setError('');
     try {
-      const [{ profile: data }, viewsRes, likesRes] = await Promise.all([
-        profileApi.getMe(),
-        profileApi.getViews(),
-        profileApi.getLikesReceived(),
-      ]);
+      const { profile: data } = await profileApi.getMe();
       setProfile(data);
-      setViews(viewsRes.views);
-      setLikesReceived(likesRes.likes);
       syncFormFromProfile(data);
 
       if (data.latitude != null && !data.city) {
@@ -153,7 +171,7 @@ export default function ProfilePage() {
       }, 100);
       if (!silent) {
         const label = [updated.city, updated.neighborhood].filter(Boolean).join(', ');
-        setMessage(label ? `Position enregistrée — ${label}` : (apiMessage || 'Position GPS enregistrée'));
+        setMessage(label ? `Position enregistrée  ${label}` : (apiMessage || 'Position GPS enregistrée'));
         setError('');
         setTimeout(() => setMessage(''), 4000);
       }
@@ -164,9 +182,40 @@ export default function ProfilePage() {
     }
   }, [syncFormFromProfile]);
 
+  const runIpFallback = useCallback(async (silent = true) => {
+    if (ipFallbackTried.current) return null;
+    ipFallbackTried.current = true;
+    try {
+      const { profile: updated } = await profileApi.locateByIp();
+      skipLocationSave.current = true;
+      setProfile(updated);
+      syncFormFromProfile(updated);
+      setTimeout(() => {
+        skipLocationSave.current = false;
+      }, 100);
+      if (!silent && updated.city) {
+        setMessage(`Position approximative détectée  ${[updated.city, updated.neighborhood].filter(Boolean).join(', ')}`);
+        setTimeout(() => setMessage(''), 4000);
+      }
+      return updated;
+    } catch {
+      return null;
+    }
+  }, [syncFormFromProfile]);
+
   useEffect(() => {
     loadProfile();
   }, [loadProfile]);
+
+  useEffect(() => {
+    if (loading || !profile || ipFallbackTried.current) return;
+    const hasAnyLocation = Boolean(
+      profile.city || profile.neighborhood || profile.latitude != null,
+    );
+    if (!hasAnyLocation) {
+      runIpFallback(true);
+    }
+  }, [loading, profile, runIpFallback]);
 
   useEffect(() => {
     if (skipAutoSave.current || loading) return undefined;
@@ -181,12 +230,20 @@ export default function ProfilePage() {
   useEffect(() => {
     if (skipLocationSave.current || loading) return undefined;
 
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       if (!form.city.trim() && !form.neighborhood.trim()) return;
-      saveLocation({
-        city: form.city,
-        neighborhood: form.neighborhood,
-      });
+      const query = [form.neighborhood, form.city].filter(Boolean).join(', ');
+      const geo = await forwardGeocode(query);
+      const payload = {
+        city: form.city.trim() || geo.city || '',
+        neighborhood: stripHouseNumber(form.neighborhood.trim()) || geo.neighborhood || '',
+        locationConsent: false,
+      };
+      if (geo.latitude != null && geo.longitude != null) {
+        payload.latitude = geo.latitude;
+        payload.longitude = geo.longitude;
+      }
+      saveLocation(payload);
     }, 800);
 
     return () => clearTimeout(timer);
@@ -231,8 +288,16 @@ export default function ProfilePage() {
           skipLocationSave.current = false;
         }
       },
-      (geoError) => {
+      async (geoError) => {
+        ipFallbackTried.current = false;
+        const located = await runIpFallback(true);
         setLocating(false);
+        if (located?.city) {
+          setError('');
+          setMessage(`Position approximative détectée via votre connexion  ${[located.city, located.neighborhood].filter(Boolean).join(', ')}. Vous pouvez l'ajuster manuellement.`);
+          setTimeout(() => setMessage(''), 6000);
+          return;
+        }
         setError(
           geoError.code === 1
             ? 'Accès GPS refusé. Autorisez la localisation dans votre navigateur ou saisissez votre ville.'
@@ -297,343 +362,355 @@ export default function ProfilePage() {
     }
   };
 
+  const completenessPercent = useMemo(() => {
+    if (!profile?.completeness?.checks) return 0;
+    const checks = Object.values(profile.completeness.checks);
+    return Math.round((checks.filter(Boolean).length / checks.length) * 100);
+  }, [profile?.completeness]);
+
   if (loading) {
     return (
       <AppLayout>
-        <div className="flex min-h-[60vh] items-center justify-center">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-purple-500 border-t-transparent" />
-        </div>
+        <ProfileSkeleton />
       </AppLayout>
     );
   }
 
   const profilePhoto = profile?.photos?.find((p) => p.isProfile);
+  const photoUrl = profilePhoto?.url || profile?.photos?.[0]?.url || null;
   const fameRating = profile?.fameRating ?? 0;
+  const displayName = profile?.firstName || profile?.username || 'Utilisateur';
   const displayLocation = profile?.locationLabel
-    || (profile?.latitude != null && profile?.longitude != null
+    || (profile?.locationConsent && profile?.latitude != null && profile?.longitude != null
+      && !(Number(profile.latitude) === 0 && Number(profile.longitude) === 0)
       ? `GPS (${Number(profile.latitude).toFixed(2)}, ${Number(profile.longitude).toFixed(2)})`
       : null);
 
   return (
     <AppLayout>
-      <PageHeader title="Mon Profil" subtitle="Gérez vos informations personnelles">
-        <Button type="button" onClick={() => handleSaveProfile(false)} disabled={saving}>
-          {saving ? 'Sauvegarde...' : '💾 Sauvegarder'}
-        </Button>
-      </PageHeader>
+      <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 pb-24 md:pb-8">
 
-      <div className="mx-auto max-w-6xl px-4 py-8">
-        {error && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">{error}</p>}
-        {message && <p className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">{message}</p>}
+        <button
+          type="button"
+          onClick={() => navigate(ROUTES.DASHBOARD)}
+          className="w-fit text-sm font-medium text-purple-600 hover:text-purple-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
+        >
+          <span className="sm:hidden">← Retour</span>
+          <span className="hidden sm:inline">← Retour au dashboard</span>
+        </button>
+
+        <header className="rounded-2xl border border-purple-100 bg-white/80 px-4 py-4 shadow-sm backdrop-blur-sm">
+          <div className="flex min-w-0 items-start justify-between gap-3 pr-16">
+            <div className="flex min-w-0 items-center gap-3">
+              <Avatar className="h-14 w-14 border-2 border-purple-100">
+                {photoUrl && <AvatarImage src={photoUrl} alt="" />}
+                <AvatarFallback className="text-lg font-semibold">
+                  {displayName[0]?.toUpperCase() || '?'}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0">
+                <p className="text-xs text-gray-500">Mon profil</p>
+                <h1 className="truncate text-xl font-bold">
+                  <span className="bg-gradient-to-r from-pink-600 to-purple-600 bg-clip-text text-transparent">
+                    {profile?.firstName} {profile?.lastName}
+                    {profile?.age ? `, ${profile.age}` : ''}
+                  </span>
+                </h1>
+                <p className="truncate text-xs text-gray-500">@{profile?.username}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-gray-500">
+                  {profile?.isOnline && (
+                    <span className="flex items-center gap-1">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden />
+                      En ligne
+                    </span>
+                  )}
+                  {displayLocation && (
+                    <span className="flex items-center gap-1 truncate">
+                      <IconMapPin className="h-3 w-3 shrink-0 text-purple-500" aria-hidden />
+                      {displayLocation}
+                    </span>
+                  )}
+                  <span className="flex items-center gap-1">
+                    <IconStar className="h-3 w-3 shrink-0 text-amber-500" aria-hidden />
+                    {fameRating.toFixed(1)}
+                  </span>
+                </div>
+              </div>
+            </div>
+            {(saving || message) && (
+              <div className="shrink-0 text-right">
+                {saving ? (
+                  <span className="text-xs text-purple-600">Sauvegarde...</span>
+                ) : (
+                  <span className="text-xs font-medium text-emerald-600">{message}</span>
+                )}
+              </div>
+            )}
+          </div>
+        </header>
+
+        {error && (
+          <p className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>
+        )}
 
         {profile?.completeness && !profile.completeness.isDiscoverReady && (
-          <Card className="mb-6 border-amber-200 bg-amber-50">
-            <CardContent className="p-4">
-              <p className="mb-2 font-semibold text-amber-900">
-                Profil incomplet — vous n&apos;apparaissez pas encore dans Discover
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-sm font-medium text-amber-900">
+                Profil incomplet — {completenessPercent}%
               </p>
-              <ul className="list-inside list-disc space-y-1 text-sm text-amber-800">
-                {profile.completeness.missing.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
+            </div>
+            <div
+              className="mb-2 h-1.5 overflow-hidden rounded-full bg-amber-200"
+              role="progressbar"
+              aria-valuenow={completenessPercent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div className="h-full rounded-full bg-amber-500" style={{ width: `${completenessPercent}%` }} />
+            </div>
+            <ul className="space-y-0.5 text-xs text-amber-800">
+              {profile.completeness.missing.map((item) => (
+                <li key={item}>• {item}</li>
+              ))}
+            </ul>
+          </div>
         )}
 
         {profile?.completeness?.isDiscoverReady && (
-          <p className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">
-            ✅ Profil complet — visible dans Discover
+          <p className="rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-sm text-emerald-700">
+            Profil complet — visible dans Discover
           </p>
         )}
 
-        <div className="grid gap-8 lg:grid-cols-3">
-          <div className="space-y-6 lg:col-span-1">
-            <Card className="overflow-hidden border-purple-100 bg-white/60 backdrop-blur-sm">
-              <CardContent className="p-0">
-                <div className="relative">
-                  <div className="flex h-64 items-center justify-center bg-gradient-to-br from-pink-400 to-purple-500">
-                    {profilePhoto ? (
-                      <img src={profilePhoto.url} alt="Photo de profil" className="h-full w-full object-cover" />
-                    ) : (
-                      <div className="text-6xl text-white">📷</div>
-                    )}
-                  </div>
-                  <div className="absolute right-4 top-4 flex items-center space-x-1 rounded-full bg-white/90 px-3 py-1">
-                    <span className="text-lg text-yellow-500">⭐</span>
-                    <span className="font-bold text-gray-800">{fameRating.toFixed(1)}</span>
-                  </div>
-                  {profile?.isOnline && (
-                    <div className="absolute left-4 top-4 rounded-full bg-green-500 px-3 py-1 text-xs text-white">
-                      En ligne
-                    </div>
-                  )}
-                </div>
-                <div className="p-6">
-                  <h2 className="mb-2 text-2xl font-bold text-gray-800">
-                    {profile?.firstName} {profile?.lastName}
-                    {profile?.age ? `, ${profile.age}` : ''}
-                  </h2>
-                  <p className="mb-2 text-gray-600">@{profile?.username}</p>
-                  <p className="text-gray-600">
-                    📍 {displayLocation || 'Localisation non renseignée'}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-purple-100 bg-white/60 backdrop-blur-sm">
-              <CardHeader>
-                <CardTitle>⭐ Fame Rating</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm">
-                <div className="text-center text-4xl font-bold text-yellow-500">{fameRating.toFixed(1)}</div>
-                <div className="flex justify-between">
-                  <span>Likes reçus</span>
-                  <span className="font-medium">{profile?.stats?.likesReceived ?? 0}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Vues du profil</span>
-                  <span className="font-medium">{profile?.stats?.profileViews ?? 0}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Matchs</span>
-                  <span className="font-medium">{profile?.stats?.matches ?? 0}</span>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-purple-100 bg-white/60 backdrop-blur-sm">
-              <CardHeader>
-                <CardTitle>👀 Qui m'a vu</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {views.length === 0 ? (
-                  <p className="text-sm text-gray-500">Personne n'a encore visité votre profil.</p>
-                ) : (
-                  views.map((view) => (
-                    <div key={view.id} className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-purple-100 text-sm font-bold text-purple-700">
-                        {view.firstName?.[0]}
-                      </div>
-                      <div>
-                        <p className="font-medium text-gray-800">{view.firstName} {view.lastName}</p>
-                        <p className="text-xs text-gray-500">@{view.username}</p>
-                      </div>
-                    </div>
-                  ))
+        <Section title={`Photos (${profile?.photos?.length ?? 0}/5)`}>
+          {!profilePhoto && (
+            <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Ajoutez au moins une photo pour apparaître dans Discover.
+            </p>
+          )}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            onChange={handlePhotoUpload}
+            className="hidden"
+          />
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+            {(profile?.photos || []).map((photo) => (
+              <div key={photo.id} className="group relative aspect-square">
+                <img
+                  src={photo.url}
+                  alt=""
+                  className="h-full w-full rounded-xl border border-purple-100 object-cover"
+                />
+                {photo.isProfile && (
+                  <span className="absolute left-1.5 top-1.5 rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-medium text-white">
+                    Profil
+                  </span>
                 )}
-              </CardContent>
-            </Card>
-
-            <Card className="border-purple-100 bg-white/60 backdrop-blur-sm">
-              <CardHeader>
-                <CardTitle>💕 Qui m'a liké</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {likesReceived.length === 0 ? (
-                  <p className="text-sm text-gray-500">Aucun like reçu pour le moment.</p>
-                ) : (
-                  likesReceived.map((like) => (
-                    <div key={like.id} className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-pink-100 text-sm font-bold text-pink-700">
-                          {like.firstName?.[0]}
-                        </div>
-                        <div>
-                          <p className="font-medium text-gray-800">{like.firstName} {like.lastName}</p>
-                          <p className="text-xs text-gray-500">@{like.username}</p>
-                        </div>
-                      </div>
-                      {like.isMatch && <Badge className="bg-green-500 text-white">Match</Badge>}
-                    </div>
-                  ))
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="space-y-6 lg:col-span-2">
-            <Card className="border-purple-100 bg-white/60 backdrop-blur-sm">
-              <CardHeader>
-                <CardTitle>👤 Informations personnelles</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div>
-                    <Label htmlFor="firstName">Prénom</Label>
-                    <Input id="firstName" value={form.firstName}
-                      onChange={(e) => handleFormChange('firstName', e.target.value)} className="mt-2" />
-                  </div>
-                  <div>
-                    <Label htmlFor="lastName">Nom</Label>
-                    <Input id="lastName" value={form.lastName}
-                      onChange={(e) => handleFormChange('lastName', e.target.value)} className="mt-2" />
-                  </div>
-                </div>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div>
-                    <Label htmlFor="email">Email</Label>
-                    <Input id="email" type="email" value={form.email}
-                      onChange={(e) => handleFormChange('email', e.target.value)} className="mt-2" />
-                  </div>
-                  <div>
-                    <Label htmlFor="birthDate">Date de naissance</Label>
-                    <Input id="birthDate" type="date" value={form.birthDate}
-                      onChange={(e) => handleFormChange('birthDate', e.target.value)} className="mt-2" />
-                  </div>
-                </div>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div>
-                    <Label>Genre</Label>
-                    <Select value={form.gender}
-                      onValueChange={(v) => handleFormChange('gender', v)} className="mt-2 w-full">
-                      <SelectItem value="">Non renseigné</SelectItem>
-                      <SelectItem value="female">Femme</SelectItem>
-                      <SelectItem value="male">Homme</SelectItem>
-                      <SelectItem value="non-binary">Non-binaire</SelectItem>
-                      <SelectItem value="other">Autre</SelectItem>
-                    </Select>
-                  </div>
-                  <div>
-                    <Label>Préférence</Label>
-                    <Select value={form.sexualPreference}
-                      onValueChange={(v) => handleFormChange('sexualPreference', v)} className="mt-2 w-full">
-                      <SelectItem value="men">Hommes</SelectItem>
-                      <SelectItem value="women">Femmes</SelectItem>
-                      <SelectItem value="both">Les deux</SelectItem>
-                      <SelectItem value="all">Tous</SelectItem>
-                    </Select>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-purple-100 bg-white/60 backdrop-blur-sm">
-              <CardHeader>
-                <CardTitle>📍 Localisation</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div>
-                    <Label htmlFor="city">Ville</Label>
-                    <Input id="city" value={form.city}
-                      onChange={(e) => handleFormChange('city', e.target.value)} className="mt-2" />
-                  </div>
-                  <div>
-                    <Label htmlFor="neighborhood">Quartier</Label>
-                    <Input id="neighborhood" value={form.neighborhood}
-                      onChange={(e) => handleFormChange('neighborhood', e.target.value)} className="mt-2" />
-                  </div>
-                </div>
-                <Button type="button" variant="outline" onClick={handleGpsLocation} disabled={locating}>
-                  {locating ? 'Localisation en cours...' : '🎯 Utiliser ma position GPS'}
-                </Button>
-                {profile?.locationConsent && profile?.latitude != null && (
-                  <p className="text-sm text-green-600">
-                    GPS activé
-                    {displayLocation ? ` — ${displayLocation}` : ''}
-                  </p>
-                )}
-                {profile?.locationConsent && profile?.latitude == null && (
-                  <p className="text-sm text-amber-600">
-                    GPS demandé mais position non enregistrée — recliquez sur le bouton GPS.
-                  </p>
-                )}
-                {!profile?.locationConsent && !displayLocation && (
-                  <p className="text-sm text-gray-500">
-                    Saisissez une ville ou activez le GPS pour apparaître dans Discover.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="border-purple-100 bg-white/60 backdrop-blur-sm">
-              <CardHeader>
-                <CardTitle>📝 Biographie</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Textarea value={form.biography} maxLength={500}
-                  onChange={(e) => handleFormChange('biography', e.target.value)}
-                  className="min-h-[120px]" placeholder="Parlez de vous..." />
-                <p className="mt-2 text-sm text-gray-500">{form.biography.length}/500</p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-purple-100 bg-white/60 backdrop-blur-sm">
-              <CardHeader>
-                <CardTitle>🏷️ Centres d'intérêt</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex flex-wrap gap-2">
-                  {(profile?.tags || []).map((tag) => (
-                    <Badge key={tag} className="bg-purple-100 text-purple-700">
-                      #{tag}
-                      <button type="button" onClick={() => handleRemoveTag(tag)} className="ml-2 text-red-500">×</button>
-                    </Badge>
-                  ))}
-                </div>
-                <Separator />
-                <div className="flex gap-2">
-                  <Input value={newTag} onChange={(e) => setNewTag(e.target.value)}
-                    placeholder="#tag" onKeyDown={(e) => e.key === 'Enter' && handleAddTag()} />
-                  <Button type="button" onClick={() => handleAddTag()}>Ajouter</Button>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {POPULAR_TAGS.filter((t) => !profile?.tags?.includes(t)).map((tag) => (
-                    <button key={tag} type="button" onClick={() => handleAddTag(tag)}
-                      className="rounded-full border border-purple-200 px-3 py-1 text-sm hover:bg-purple-50">
-                      #{tag}
-                    </button>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-purple-100 bg-white/60 backdrop-blur-sm">
-              <CardHeader>
-                <CardTitle className="flex items-center justify-between">
-                  <span>📷 Photos ({profile?.photos?.length ?? 0}/5)</span>
-                  {(profile?.photos?.length ?? 0) < 5 && (
-                    <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
-                      + Ajouter
+                <div className="absolute inset-0 flex items-center justify-center gap-1 rounded-xl bg-black/50 opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100">
+                  {!photo.isProfile && (
+                    <Button size="sm" className="h-7 px-2 text-xs" onClick={() => handleSetProfilePhoto(photo.id)}>
+                      Profil
                     </Button>
                   )}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {!profilePhoto && (
-                  <p className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-                    Obligatoire pour apparaître dans Discover — ajoutez au moins une photo.
-                  </p>
-                )}
-                <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif"
-                  onChange={handlePhotoUpload} className="hidden" />
-                <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
-                  {(profile?.photos || []).map((photo) => (
-                    <div key={photo.id} className="group relative">
-                      <img src={photo.url} alt="" className="aspect-square w-full rounded-lg object-cover" />
-                      {photo.isProfile && (
-                        <span className="absolute left-2 top-2 rounded-full bg-green-500 px-2 py-1 text-xs text-white">
-                          Profil
-                        </span>
-                      )}
-                      <div className="absolute inset-0 flex items-center justify-center gap-2 rounded-lg bg-black/50 opacity-0 transition group-hover:opacity-100">
-                        {!photo.isProfile && (
-                          <Button size="sm" onClick={() => handleSetProfilePhoto(photo.id)}>Profil</Button>
-                        )}
-                        <Button size="sm" variant="destructive" onClick={() => handleRemovePhoto(photo.id)}>
-                          Suppr.
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
+                  <Button size="sm" variant="destructive" className="h-7 px-2 text-xs" onClick={() => handleRemovePhoto(photo.id)}>
+                    Suppr.
+                  </Button>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            ))}
+            {(profile?.photos?.length ?? 0) < 5 && (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex aspect-square items-center justify-center rounded-xl border-2 border-dashed border-purple-200 bg-purple-50/50 text-purple-600 transition hover:border-purple-300 hover:bg-purple-50"
+              >
+                <span className="text-2xl leading-none">+</span>
+              </button>
+            )}
           </div>
-        </div>
-      </div>
+        </Section>
+
+        <Section title="Informations personnelles">
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="firstName">Prénom</Label>
+                <Input
+                  id="firstName"
+                  value={form.firstName}
+                  onChange={(e) => handleFormChange('firstName', e.target.value)}
+                  className="mt-1.5 border-purple-100 focus:border-purple-300"
+                />
+              </div>
+              <div>
+                <Label htmlFor="lastName">Nom</Label>
+                <Input
+                  id="lastName"
+                  value={form.lastName}
+                  onChange={(e) => handleFormChange('lastName', e.target.value)}
+                  className="mt-1.5 border-purple-100 focus:border-purple-300"
+                />
+              </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => handleFormChange('email', e.target.value)}
+                  className="mt-1.5 border-purple-100 focus:border-purple-300"
+                />
+              </div>
+              <div>
+                <Label htmlFor="birthDate">Date de naissance</Label>
+                <Input
+                  id="birthDate"
+                  type="date"
+                  value={form.birthDate}
+                  onChange={(e) => handleFormChange('birthDate', e.target.value)}
+                  className="mt-1.5 border-purple-100 focus:border-purple-300"
+                />
+              </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <Label>Genre</Label>
+                <Select
+                  value={form.gender}
+                  onValueChange={(v) => handleFormChange('gender', v)}
+                  className="mt-1.5 w-full"
+                >
+                  <SelectItem value="">Non renseigné</SelectItem>
+                  <SelectItem value="female">Femme</SelectItem>
+                  <SelectItem value="male">Homme</SelectItem>
+                  <SelectItem value="non-binary">Non-binaire</SelectItem>
+                  <SelectItem value="other">Autre</SelectItem>
+                </Select>
+              </div>
+              <div>
+                <Label>Préférence</Label>
+                <Select
+                  value={form.sexualPreference}
+                  onValueChange={(v) => handleFormChange('sexualPreference', v)}
+                  className="mt-1.5 w-full"
+                >
+                  <SelectItem value="men">Hommes</SelectItem>
+                  <SelectItem value="women">Femmes</SelectItem>
+                  <SelectItem value="both">Les deux</SelectItem>
+                  <SelectItem value="all">Tous</SelectItem>
+                </Select>
+              </div>
+            </div>
+          </div>
+        </Section>
+
+        <Section title="Localisation">
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="city">Ville</Label>
+                <Input
+                  id="city"
+                  value={form.city}
+                  onChange={(e) => handleFormChange('city', e.target.value)}
+                  className="mt-1.5 border-purple-100 focus:border-purple-300"
+                />
+              </div>
+              <div>
+                <Label htmlFor="neighborhood">Quartier ou rue</Label>
+                <Input
+                  id="neighborhood"
+                  value={form.neighborhood}
+                  onChange={(e) => handleFormChange('neighborhood', e.target.value)}
+                  placeholder="ex. Rue de la République (sans numéro)"
+                  className="mt-1.5 border-purple-100 focus:border-purple-300"
+                />
+              </div>
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={handleGpsLocation} disabled={locating}>
+              {locating ? 'Localisation en cours...' : 'Utiliser ma position GPS'}
+            </Button>
+            <p className="text-xs text-gray-500">
+              En activant le GPS, vous acceptez le partage de votre position pour le matching.
+            </p>
+            {profile?.locationConsent && profile?.latitude != null && (
+              <p className="text-sm text-emerald-600">
+                GPS activé{displayLocation ? ` — ${displayLocation}` : ''}
+              </p>
+            )}
+            {profile?.locationConsent && profile?.latitude == null && (
+              <p className="text-sm text-amber-600">
+                GPS demandé mais position non enregistrée — recliquez sur le bouton GPS.
+              </p>
+            )}
+            {!profile?.locationConsent && !displayLocation && (
+              <p className="text-sm text-gray-500">Saisissez une ville ou activez le GPS.</p>
+            )}
+          </div>
+        </Section>
+
+        <Section title="Biographie">
+          <Textarea
+            value={form.biography}
+            maxLength={500}
+            onChange={(e) => handleFormChange('biography', e.target.value)}
+            className="min-h-[120px] border-purple-100 focus:border-purple-300"
+            placeholder="Parlez de vous..."
+          />
+          <p className="mt-2 text-xs text-gray-500">{form.biography.length}/500</p>
+        </Section>
+
+        <Section title="Centres d'intérêt">
+          <div className="space-y-4">
+            <ul className="flex flex-wrap gap-1.5">
+              {(profile?.tags || []).map((tag) => (
+                <li key={tag}>
+                  <span className="inline-flex items-center rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-medium text-purple-700">
+                    #{tag}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveTag(tag)}
+                      className="ml-1.5 text-purple-400 hover:text-red-500"
+                      aria-label={`Retirer ${tag}`}
+                    >
+                      ×
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <Separator className="bg-purple-50" />
+            <div className="flex gap-2">
+              <Input
+                value={newTag}
+                onChange={(e) => setNewTag(e.target.value)}
+                placeholder="#tag"
+                className="border-purple-100"
+                onKeyDown={(e) => e.key === 'Enter' && handleAddTag()}
+              />
+              <Button type="button" size="sm" onClick={() => handleAddTag()}>Ajouter</Button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {POPULAR_TAGS.filter((t) => !profile?.tags?.includes(t)).map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => handleAddTag(tag)}
+                  className="rounded-full border border-purple-200 bg-white px-2.5 py-0.5 text-xs text-purple-700 hover:bg-purple-50"
+                >
+                  #{tag}
+                </button>
+              ))}
+            </div>
+          </div>
+        </Section>
+
+      </main>
     </AppLayout>
   );
 }

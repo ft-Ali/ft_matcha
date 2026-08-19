@@ -1,31 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppLayout from '@/components/layout/AppLayout';
-import PageHeader from '@/components/layout/PageHeader';
 import {
-  Badge,
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
   Button,
   Card,
   CardContent,
-  Input,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from '@/components/ui';
+import { IconEye, IconHeart, IconMapPin, IconMessage, IconSparkles } from '@/components/icons/Icons';
+import { formatNotificationTime } from '@/contexts/NotificationContext';
 import { profileApi } from '@/api/profile';
 import { usersApi } from '@/api/users';
 import { ROUTES } from '@/constants/routes';
-
-function formatDate(dateStr) {
-  if (!dateStr) return '';
-  const diffMs = Date.now() - new Date(dateStr).getTime();
-  const minutes = Math.floor(diffMs / 60000);
-  if (minutes < 60) return `Il y a ${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `Il y a ${hours}h`;
-  return `Il y a ${Math.floor(hours / 24)}j`;
-}
 
 function calculateAge(birthDate) {
   if (!birthDate) return null;
@@ -40,45 +32,164 @@ function calculateAge(birthDate) {
 }
 
 function mapPerson(row) {
+  const likedAt = row.likedAt || row.matchedAt || row.viewedAt;
   return {
     id: row.id,
-    name: row.displayName || `${row.firstName} ${row.lastName}`,
+    name: row.displayName || `${row.firstName} ${row.lastName}`.trim(),
     age: row.age ?? calculateAge(row.birthDate),
-    distance: row.locationLabel || [row.neighborhood, row.city].filter(Boolean).join(', ') || '—',
+    location: row.locationLabel || [row.neighborhood, row.city].filter(Boolean).join(', ') || null,
     photo: row.photoUrl,
     bio: row.biography || '',
     isOnline: row.isOnline,
-    likedAt: formatDate(row.likedAt || row.matchedAt),
+    likedAt,
+    likedAtLabel: likedAt ? formatNotificationTime(likedAt) : '',
     isMatch: row.isMatch,
   };
 }
 
+function LikesSkeleton() {
+  return (
+    <div className="mx-auto max-w-4xl animate-pulse space-y-4 px-4 py-6" aria-busy="true">
+      <div className="h-6 w-40 rounded bg-purple-100" />
+      <div className="h-20 rounded-2xl bg-purple-100" />
+      <div className="h-10 rounded-2xl bg-pink-50" />
+      <div className="h-48 rounded-2xl bg-purple-50" />
+    </div>
+  );
+}
+
+function TabBadge({ count }) {
+  if (!count) return null;
+  return (
+    <span className="rounded-full bg-pink-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+      {count > 99 ? '99+' : count}
+    </span>
+  );
+}
+
+function PersonRow({ person, isMatch, showLikeBack, onProfile, onLikeBack, onMessage }) {
+  return (
+    <li className="border-b border-purple-50 last:border-0">
+      <div className="flex items-center gap-3 px-4 py-3">
+        <button
+          type="button"
+          onClick={() => onProfile(person.id)}
+          className="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
+        >
+          <Avatar className="h-11 w-11 border border-purple-100">
+            {person.photo && <AvatarImage src={person.photo} alt="" />}
+            <AvatarFallback className="text-sm font-medium text-purple-700">
+              {person.name[0]?.toUpperCase() || '?'}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <p className="truncate text-sm font-medium text-gray-800">
+                {person.name}{person.age != null ? `, ${person.age}` : ''}
+              </p>
+              {person.isOnline && (
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-label="En ligne" />
+              )}
+              {isMatch && (
+                <span className="shrink-0 rounded-full bg-pink-100 px-2 py-0.5 text-[10px] font-semibold text-pink-600">
+                  Match
+                </span>
+              )}
+            </div>
+            {person.location && (
+              <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-gray-500">
+                <IconMapPin className="h-3 w-3 shrink-0 text-purple-400" aria-hidden />
+                {person.location}
+              </p>
+            )}
+            {person.likedAtLabel && (
+              <p className="mt-0.5 text-xs text-gray-400">{person.likedAtLabel}</p>
+            )}
+          </div>
+        </button>
+        {isMatch && (
+          <Button size="sm" className="shrink-0" onClick={() => onMessage(person.id)}>
+            <IconMessage className="mr-1 h-4 w-4" aria-hidden />
+            Message
+          </Button>
+        )}
+        {showLikeBack && (
+          <Button size="sm" className="shrink-0" onClick={() => onLikeBack(person.id)}>
+            <IconHeart className="mr-1 h-4 w-4" aria-hidden />
+            J&apos;aime
+          </Button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function EmptyState({ icon: Icon, title, message, actionLabel, onAction }) {
+  return (
+    <div className="px-4 py-10 text-center">
+      <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-purple-100">
+        <Icon className="h-6 w-6 text-purple-600" aria-hidden />
+      </div>
+      <p className="text-sm font-medium text-gray-800">{title}</p>
+      <p className="mt-1 text-sm text-gray-500">{message}</p>
+      {actionLabel && onAction && (
+        <Button size="sm" className="mt-4" onClick={onAction}>
+          {actionLabel}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function PersonList({ people, empty, isMatch, showLikeBack, onProfile, onLikeBack, onMessage }) {
+  if (people.length === 0) return empty;
+  return (
+    <ul>
+      {people.map((person) => (
+        <PersonRow
+          key={person.id}
+          person={person}
+          isMatch={isMatch}
+          showLikeBack={showLikeBack}
+          onProfile={onProfile}
+          onLikeBack={onLikeBack}
+          onMessage={onMessage}
+        />
+      ))}
+    </ul>
+  );
+}
+
 export default function LikesPage() {
   const [activeTab, setActiveTab] = useState('received');
-  const [searchTerm, setSearchTerm] = useState('');
   const [receivedLikes, setReceivedLikes] = useState([]);
   const [sentLikes, setSentLikes] = useState([]);
   const [matches, setMatches] = useState([]);
+  const [views, setViews] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [actionError, setActionError] = useState('');
   const navigate = useNavigate();
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [receivedRes, sentRes, matchesRes] = await Promise.all([
+      const [receivedRes, sentRes, matchesRes, viewsRes] = await Promise.all([
         profileApi.getLikesReceived(),
         usersApi.getSentLikes(),
         usersApi.getMatches(),
+        profileApi.getViews(),
       ]);
       setReceivedLikes(
-        receivedRes.likes.filter((r) => !r.isMatch).map((r) => mapPerson(r))
+        receivedRes.likes.filter((r) => !r.isMatch).map((r) => mapPerson(r)),
       );
       setSentLikes(sentRes.likes.map((p) => mapPerson(p)));
       setMatches(matchesRes.matches.map((p) => mapPerson(p)));
+      setViews((viewsRes.views || []).map((p) => mapPerson(p)));
     } catch {
       setReceivedLikes([]);
       setSentLikes([]);
       setMatches([]);
+      setViews([]);
     } finally {
       setLoading(false);
     }
@@ -88,174 +199,180 @@ export default function LikesPage() {
     loadData();
   }, [loadData]);
 
-  const filteredData = (data) =>
-    data.filter((person) => person.name.toLowerCase().includes(searchTerm.toLowerCase()));
+  const goToProfile = (id) => navigate(ROUTES.USER_PROFILE.replace(':id', id));
 
-  const goToProfile = (id) => navigate(`/users/${id}`);
+  const goToMessages = (id) => navigate(`${ROUTES.MESSAGES}?with=${id}`);
 
   const handleLikeBack = async (id) => {
+    setActionError('');
     try {
       const result = await usersApi.like(id);
       if (result.isMatch) {
         await loadData();
+        setActiveTab('matches');
       } else {
         setReceivedLikes((prev) => prev.filter((p) => p.id !== id));
       }
-    } catch {
-      // ignore
+    } catch (err) {
+      setActionError(err.message || 'Impossible de liker ce profil');
     }
   };
 
-  const PersonCard = ({ person, showActions = true, isMatch = false }) => (
-    <Card
-      className="group cursor-pointer overflow-hidden border-purple-100 bg-white/60 backdrop-blur-sm transition-all duration-300 hover:shadow-lg"
-      onClick={() => goToProfile(person.id)}
-    >
-      <CardContent className="p-0">
-        <div className="relative">
-          <img
-            src={person.photo || '/placeholder.svg'}
-            alt={person.name}
-            className="h-64 w-full object-cover transition-transform duration-300 group-hover:scale-105"
-          />
-
-          {person.isOnline && (
-            <div className="absolute right-3 top-3 flex items-center space-x-1 rounded-full bg-green-500 px-2 py-1 text-xs text-white">
-              <div className="h-2 w-2 animate-pulse rounded-full bg-white" />
-              <span>En ligne</span>
-            </div>
-          )}
-
-          {isMatch && (
-            <div className="absolute left-3 top-3 rounded-full bg-gradient-to-r from-pink-500 to-purple-600 px-3 py-1 text-xs font-bold text-white">
-              💕 MATCH
-            </div>
-          )}
-
-          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-
-          <div className="absolute bottom-0 left-0 right-0 p-4 text-white">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-xl font-bold">
-                {person.name}{person.age != null ? `, ${person.age}` : ''}
-              </h3>
-              <span className="text-sm opacity-90">📍 {person.distance}</span>
-            </div>
-            {person.bio && <p className="mb-2 line-clamp-2 text-sm opacity-90">{person.bio}</p>}
-            <p className="text-xs opacity-75">{person.likedAt}</p>
-          </div>
-        </div>
-
-        {showActions && (
-          <div className="p-4" onClick={(e) => e.stopPropagation()}>
-            {isMatch ? (
-              <Button className="w-full" onClick={() => navigate(ROUTES.MESSAGES)}>
-                💬 Envoyer un message
-              </Button>
-            ) : (
-              <Button className="w-full" onClick={() => handleLikeBack(person.id)}>
-                ❤️ J&apos;aime en retour
-              </Button>
-            )}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
+  if (loading) {
+    return (
+      <AppLayout>
+        <LikesSkeleton />
+      </AppLayout>
+    );
+  }
 
   return (
     <AppLayout>
-      <PageHeader title="Mes Likes" subtitle="Gérez vos likes et découvrez vos matchs">
-        <Input
-          placeholder="Rechercher..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="w-64 border-purple-200 focus:border-purple-500"
-        />
-      </PageHeader>
+      <main className="mx-auto max-w-4xl space-y-5 px-4 py-6 pb-24 md:pb-8">
+        <button
+          type="button"
+          onClick={() => navigate(ROUTES.DASHBOARD)}
+          className="w-fit text-sm font-medium text-purple-600 hover:text-purple-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
+        >
+          <span className="sm:hidden">← Retour</span>
+          <span className="hidden sm:inline">← Retour au dashboard</span>
+        </button>
 
-      <div className="mx-auto max-w-6xl px-4 py-8">
-        {loading ? (
-          <div className="flex justify-center py-20">
-            <div className="h-10 w-10 animate-spin rounded-full border-4 border-purple-500 border-t-transparent" />
+        <header className="rounded-2xl border border-purple-100 bg-white/80 px-4 py-4 shadow-sm backdrop-blur-sm">
+          <p className="text-xs text-gray-500">Connexions</p>
+          <h1 className="text-xl font-bold">
+            <span className="bg-gradient-to-r from-pink-600 to-purple-600 bg-clip-text text-transparent">
+              Likes & vues
+            </span>
+          </h1>
+        </header>
+
+        {actionError && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {actionError}
+            <button type="button" onClick={() => setActionError('')} className="ml-2 underline">
+              Fermer
+            </button>
           </div>
-        ) : (
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-8">
-            <TabsList className="grid w-full grid-cols-3 rounded-2xl border border-purple-100 bg-white/60 p-2 backdrop-blur-sm">
-              <TabsTrigger value="received" className="rounded-xl">
-                💕 Reçus
-                <Badge className="ml-2 bg-red-500 text-xs text-white">{receivedLikes.length}</Badge>
-              </TabsTrigger>
-              <TabsTrigger value="sent" className="rounded-xl">
-                📤 Envoyés
-                <Badge className="ml-2 bg-blue-500 text-xs text-white">{sentLikes.length}</Badge>
-              </TabsTrigger>
-              <TabsTrigger value="matches" className="rounded-xl">
-                🔥 Matchs
-                <Badge className="ml-2 bg-green-500 text-xs text-white">{matches.length}</Badge>
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="received" className="space-y-6">
-              <div className="mb-6 text-center">
-                <h2 className="mb-2 text-xl font-semibold text-gray-800">Likes reçus</h2>
-                <p className="text-gray-600">Likez en retour pour créer un match.</p>
-              </div>
-              {filteredData(receivedLikes).length > 0 ? (
-                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                  {filteredData(receivedLikes).map((person) => (
-                    <PersonCard key={person.id} person={person} />
-                  ))}
-                </div>
-              ) : (
-                <EmptyState emoji="💔" title="Aucun like reçu" message="Complétez votre profil pour attirer plus de likes." />
-              )}
-            </TabsContent>
-
-            <TabsContent value="sent" className="space-y-6">
-              <div className="mb-6 text-center">
-                <h2 className="mb-2 text-xl font-semibold text-gray-800">Likes envoyés</h2>
-                <p className="text-gray-600">Profils que vous avez likés.</p>
-              </div>
-              {filteredData(sentLikes).length > 0 ? (
-                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                  {filteredData(sentLikes).map((person) => (
-                    <PersonCard key={person.id} person={person} showActions={false} />
-                  ))}
-                </div>
-              ) : (
-                <EmptyState emoji="👀" title="Aucun like envoyé" message="Explorez Découvrir et likez des profils !" />
-              )}
-            </TabsContent>
-
-            <TabsContent value="matches" className="space-y-6">
-              <div className="mb-6 text-center">
-                <h2 className="mb-2 text-xl font-semibold text-gray-800">Vos matchs</h2>
-                <p className="text-gray-600">Vous vous êtes likés mutuellement.</p>
-              </div>
-              {filteredData(matches).length > 0 ? (
-                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                  {filteredData(matches).map((person) => (
-                    <PersonCard key={person.id} person={person} isMatch />
-                  ))}
-                </div>
-              ) : (
-                <EmptyState emoji="🔥" title="Aucun match" message="Likez des profils qui vous ont liké !" />
-              )}
-            </TabsContent>
-          </Tabs>
         )}
-      </div>
-    </AppLayout>
-  );
-}
 
-function EmptyState({ emoji, title, message }) {
-  return (
-    <div className="py-12 text-center">
-      <div className="mb-4 text-6xl">{emoji}</div>
-      <h3 className="mb-2 text-xl font-semibold text-gray-800">{title}</h3>
-      <p className="text-gray-600">{message}</p>
-    </div>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+          <TabsList className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-purple-100 bg-white/80 p-1 shadow-sm backdrop-blur-sm sm:grid-cols-4">
+            <TabsTrigger value="received" className="flex items-center justify-center gap-1 whitespace-nowrap rounded-xl py-2 text-xs font-medium sm:text-sm">
+              Reçus
+              <TabBadge count={receivedLikes.length} />
+            </TabsTrigger>
+            <TabsTrigger value="sent" className="flex items-center justify-center gap-1 whitespace-nowrap rounded-xl py-2 text-xs font-medium sm:text-sm">
+              Envoyés
+              <TabBadge count={sentLikes.length} />
+            </TabsTrigger>
+            <TabsTrigger value="matches" className="flex items-center justify-center gap-1 whitespace-nowrap rounded-xl py-2 text-xs font-medium sm:text-sm">
+              Matchs
+              <TabBadge count={matches.length} />
+            </TabsTrigger>
+            <TabsTrigger value="views" className="flex items-center justify-center gap-1 whitespace-nowrap rounded-xl py-2 text-xs font-medium sm:text-sm">
+              Vues
+              <TabBadge count={views.length} />
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="received">
+            <Card className="overflow-hidden rounded-2xl border-purple-100 bg-white/80 shadow-sm backdrop-blur-sm">
+              <CardContent className="p-0">
+                <PersonList
+                  people={receivedLikes}
+                  isMatch={false}
+                  showLikeBack
+                  onProfile={goToProfile}
+                  onLikeBack={handleLikeBack}
+                  onMessage={goToMessages}
+                  empty={(
+                    <EmptyState
+                      icon={IconHeart}
+                      title="Aucun like reçu"
+                      message="Complétez votre profil pour attirer plus de likes."
+                      actionLabel="Découvrir des profils"
+                      onAction={() => navigate(ROUTES.DISCOVER)}
+                    />
+                  )}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="sent">
+            <Card className="overflow-hidden rounded-2xl border-purple-100 bg-white/80 shadow-sm backdrop-blur-sm">
+              <CardContent className="p-0">
+                <PersonList
+                  people={sentLikes}
+                  isMatch={false}
+                  showLikeBack={false}
+                  onProfile={goToProfile}
+                  onLikeBack={handleLikeBack}
+                  onMessage={goToMessages}
+                  empty={(
+                    <EmptyState
+                      icon={IconHeart}
+                      title="Aucun like envoyé"
+                      message="Explorez Discover et likez des profils qui vous plaisent."
+                      actionLabel="Découvrir"
+                      onAction={() => navigate(ROUTES.DISCOVER)}
+                    />
+                  )}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="matches">
+            <Card className="overflow-hidden rounded-2xl border-purple-100 bg-white/80 shadow-sm backdrop-blur-sm">
+              <CardContent className="p-0">
+                <PersonList
+                  people={matches}
+                  isMatch
+                  showLikeBack={false}
+                  onProfile={goToProfile}
+                  onLikeBack={handleLikeBack}
+                  onMessage={goToMessages}
+                  empty={(
+                    <EmptyState
+                      icon={IconSparkles}
+                      title="Aucun match"
+                      message="Likez en retour les profils qui vous ont liké."
+                      actionLabel="Voir les likes reçus"
+                      onAction={() => setActiveTab('received')}
+                    />
+                  )}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="views">
+            <Card className="overflow-hidden rounded-2xl border-purple-100 bg-white/80 shadow-sm backdrop-blur-sm">
+              <CardContent className="p-0">
+                <PersonList
+                  people={views}
+                  isMatch={false}
+                  showLikeBack={false}
+                  onProfile={goToProfile}
+                  onLikeBack={handleLikeBack}
+                  onMessage={goToMessages}
+                  empty={(
+                    <EmptyState
+                      icon={IconEye}
+                      title="Aucune visite"
+                      message="Les personnes qui consultent votre profil apparaîtront ici."
+                      actionLabel="Compléter mon profil"
+                      onAction={() => navigate(ROUTES.PROFILE)}
+                    />
+                  )}
+                />
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </main>
+    </AppLayout>
   );
 }

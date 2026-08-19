@@ -62,13 +62,25 @@ function calculateAge(birthDate) {
 }
 
 async function refreshFameRating(userId) {
-  const stats = await getProfileStats(userId);
-  const score = computeFameScore({
-    likesReceived: stats.likes_received,
-    profileViews: stats.profile_views,
-    matches: stats.matches_count,
-  });
-  await updateFameRating(userId, score);
+  try {
+    const stats = await getProfileStats(userId);
+    const score = computeFameScore({
+      likesReceived: stats.likes_received,
+      profileViews: stats.profile_views,
+      matches: stats.matches_count,
+    });
+    await updateFameRating(userId, score);
+  } catch (err) {
+    console.error('refreshFameRating failed:', err);
+  }
+}
+
+async function safeNotify(userId, fromUserId, type) {
+  try {
+    await notify(userId, fromUserId, type);
+  } catch (err) {
+    console.error(`notify ${type} failed:`, err);
+  }
 }
 
 async function assertCanInteract(viewerId, targetId) {
@@ -113,9 +125,11 @@ export async function getUserProfile(viewerId, targetId) {
   const relationship = await getRelationship(viewerId, targetId);
   const profile = await buildPublicProfile(target, viewer);
 
-  await recordVisit(viewerId, targetId);
-  await notify(targetId, viewerId, 'view');
-  await refreshFameRating(targetId);
+  const isNewVisit = await recordVisit(viewerId, targetId);
+  if (isNewVisit) {
+    await safeNotify(targetId, viewerId, 'view');
+    await refreshFameRating(targetId);
+  }
 
   return {
     profile,
@@ -131,19 +145,24 @@ export async function getUserProfile(viewerId, targetId) {
 export async function likeUser(viewerId, targetId) {
   await assertCanInteract(viewerId, targetId);
 
+  const viewer = await findUserById(viewerId);
+  if (!viewer?.profile_photo_id) {
+    throw ApiError.badRequest('Ajoutez une photo de profil pour pouvoir liker');
+  }
+
   const alreadyLiked = await hasLiked(viewerId, targetId);
   if (alreadyLiked) {
     return { isMatch: await isMatch(viewerId, targetId), alreadyLiked: true };
   }
 
   await createLike(viewerId, targetId);
-  await notify(targetId, viewerId, 'like');
+  await safeNotify(targetId, viewerId, 'like');
   await refreshFameRating(targetId);
 
   const matched = await isMatch(viewerId, targetId);
   if (matched) {
-    await notify(targetId, viewerId, 'match');
-    await notify(viewerId, targetId, 'match');
+    await safeNotify(targetId, viewerId, 'match');
+    await safeNotify(viewerId, targetId, 'match');
     await refreshFameRating(viewerId);
   }
 
@@ -155,7 +174,7 @@ export async function unlikeUser(viewerId, targetId) {
 
   const removed = await deleteLike(viewerId, targetId);
   if (removed) {
-    await notify(targetId, viewerId, 'unlike');
+    await safeNotify(targetId, viewerId, 'unlike');
     await refreshFameRating(targetId);
   }
 

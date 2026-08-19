@@ -54,10 +54,20 @@ export async function isMatch(userId, otherId) {
 }
 
 export async function recordVisit(visitorId, visitedId) {
+  const { rows } = await query(
+    `SELECT id FROM visits
+     WHERE visitor_id = $1 AND visited_id = $2
+       AND created_at > NOW() - INTERVAL '1 day'
+     LIMIT 1`,
+    [visitorId, visitedId]
+  );
+  if (rows.length > 0) return false;
+
   await query(
     `INSERT INTO visits (visitor_id, visited_id) VALUES ($1, $2)`,
     [visitorId, visitedId]
   );
+  return true;
 }
 
 export async function createBlock(blockerId, blockedId) {
