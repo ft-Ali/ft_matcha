@@ -10,4 +10,4 @@ export { default as Slider } from './Slider';
 export { default as Switch } from './Switch';
 export { Tabs, TabsContent, TabsList, TabsTrigger } from './Tabs';
 export { default as Tag } from './Tag';
-export { default as Textarea } from './Textarea';
+export { default as Textarea } from './TextArea';

@@ -10,7 +10,7 @@ import {
   CardContent,
   Input,
   Textarea,
-} from '@/components/ui';
+} from '@/components/UI';
 import { IconArrowRight, IconMessage } from '@/components/icons/Icons';
 import { messagesApi } from '@/api/messages';
 import { ROUTES } from '@/constants/routes';
@@ -134,7 +134,7 @@ export default function MessagesPage() {
         if (!cancelled) setThreadLoading(false);
       });
 
-    messagesApi.markRead(selectedChatId).catch(() => {});
+    messagesApi.markRead(selectedChatId).catch(() => { });
     socket?.emit('message:read', { senderId: selectedChatId });
 
     setConversations((prev) =>
@@ -152,7 +152,7 @@ export default function MessagesPage() {
       if (partnerId === selectedChatId) {
         appendMessage(message);
         if (message.senderId !== user.id) {
-          messagesApi.markRead(partnerId).catch(() => {});
+          messagesApi.markRead(partnerId).catch(() => { });
           socket.emit('message:read', { senderId: partnerId });
         }
       } else {
@@ -262,9 +262,8 @@ export default function MessagesPage() {
 
         <Card className="overflow-hidden rounded-2xl border-purple-100 bg-white/80 shadow-sm backdrop-blur-sm">
           <CardContent className="flex h-[min(72vh,640px)] min-h-[420px] flex-col p-0 md:flex-row">
-            <aside className={`flex w-full flex-col border-purple-50 md:w-[38%] md:border-r ${
-              selectedChatId ? 'hidden md:flex' : 'flex'
-            }`}
+            <aside className={`flex w-full flex-col border-purple-50 md:w-[38%] md:border-r ${selectedChatId ? 'hidden md:flex' : 'flex'
+              }`}
             >
               <div className="border-b border-purple-50 p-3">
                 <Input
@@ -296,9 +295,8 @@ export default function MessagesPage() {
                           <button
                             type="button"
                             onClick={() => setSelectedChatId(conversation.id)}
-                            className={`flex w-full items-center gap-3 px-3 py-3 text-left transition-colors ${
-                              isActive ? 'bg-purple-50/80' : 'hover:bg-purple-50/50'
-                            }`}
+                            className={`flex w-full items-center gap-3 px-3 py-3 text-left transition-colors ${isActive ? 'bg-purple-50/80' : 'hover:bg-purple-50/50'
+                              }`}
                           >
                             <div className="relative shrink-0">
                               <Avatar className="h-11 w-11 border border-purple-100">
@@ -342,9 +340,8 @@ export default function MessagesPage() {
               </div>
             </aside>
 
-            <section className={`flex min-w-0 flex-1 flex-col ${
-              selectedChatId ? 'flex' : 'hidden md:flex'
-            }`}
+            <section className={`flex min-w-0 flex-1 flex-col ${selectedChatId ? 'flex' : 'hidden md:flex'
+              }`}
             >
               {selectedConversation ? (
                 <>
@@ -386,11 +383,10 @@ export default function MessagesPage() {
                       return (
                         <div key={message.id} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
                           <div
-                            className={`max-w-[85%] rounded-2xl px-3.5 py-2 sm:max-w-[75%] ${
-                              isMe
+                            className={`max-w-[85%] rounded-2xl px-3.5 py-2 sm:max-w-[75%] ${isMe
                                 ? 'bg-gradient-to-r from-pink-500 to-purple-600 text-white'
                                 : 'border border-purple-100 bg-white text-gray-800 shadow-sm'
-                            }`}
+                              }`}
                           >
                             <p className="whitespace-pre-wrap text-sm">{message.content}</p>
                             <p className={`mt-1 text-[10px] ${isMe ? 'text-pink-100' : 'text-gray-400'}`}>

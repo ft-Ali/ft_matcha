@@ -14,7 +14,7 @@ import {
   SelectItem,
   Separator,
   Textarea,
-} from '@/components/ui';
+} from '@/components/UI';
 import { IconMapPin, IconStar } from '@/components/icons/Icons';
 import { ROUTES } from '@/constants/routes';
 import { profileApi } from '@/api/profile';

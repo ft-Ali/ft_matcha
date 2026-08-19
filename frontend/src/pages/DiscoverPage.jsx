@@ -13,7 +13,7 @@ import {
   Slider,
   Switch,
   Tag,
-} from '@/components/ui';
+} from '@/components/UI';
 import { discoverApi } from '@/api/discover';
 import { profileApi } from '@/api/profile';
 import { forwardGeocode, reverseGeocode } from '@/utils/geocoding';
@@ -298,7 +298,7 @@ export default function DiscoverPage() {
   useEffect(() => {
     profileApi.getTags().then((data) => {
       setAvailableInterests(data.tags.map((t) => t.name));
-    }).catch(() => {});
+    }).catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -451,11 +451,10 @@ export default function DiscoverPage() {
 
               <div className="flex items-start gap-2 rounded-xl bg-purple-50/80 p-3 text-sm">
                 <span
-                  className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                    searchByPosition && (searchCenter || profileLocation.latitude != null)
+                  className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${searchByPosition && (searchCenter || profileLocation.latitude != null)
                       ? 'bg-emerald-500'
                       : 'bg-gray-300'
-                  }`}
+                    }`}
                 />
                 <div>
                   <p className="font-medium text-gray-800">
@@ -503,23 +502,23 @@ export default function DiscoverPage() {
                 </div>
               )}
               {searchByPosition && (
-              <div className="space-y-2">
-                <Input
-                  value={manualLocationInput}
-                  onChange={(e) => setManualLocationInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleManualLocationSearch()}
-                  placeholder="Rue, quartier ou ville"
-                  className="w-full border-purple-200 text-sm"
-                />
-                <Button
-                  size="sm"
-                  className="w-full"
-                  onClick={handleManualLocationSearch}
-                  disabled={!manualLocationInput.trim()}
-                >
-                  Rechercher ici
-                </Button>
-              </div>
+                <div className="space-y-2">
+                  <Input
+                    value={manualLocationInput}
+                    onChange={(e) => setManualLocationInput(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleManualLocationSearch()}
+                    placeholder="Rue, quartier ou ville"
+                    className="w-full border-purple-200 text-sm"
+                  />
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    onClick={handleManualLocationSearch}
+                    disabled={!manualLocationInput.trim()}
+                  >
+                    Rechercher ici
+                  </Button>
+                </div>
               )}
             </div>
           )}
@@ -613,11 +612,10 @@ export default function DiscoverPage() {
                   key={interest}
                   type="button"
                   onClick={() => handleInterestToggle(interest)}
-                  className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                    selected
+                  className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${selected
                       ? 'bg-purple-600 text-white'
                       : 'bg-gray-100 text-gray-600 hover:bg-purple-50'
-                  }`}
+                    }`}
                 >
                   #{interest}
                 </button>

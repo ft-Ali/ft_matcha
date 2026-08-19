@@ -7,7 +7,7 @@ import {
   CardContent,
   Input,
   Label,
-} from '@/components/ui';
+} from '@/components/UI';
 import { authApi } from '@/api/auth';
 import { profileApi } from '@/api/profile';
 import { ROUTES } from '@/constants/routes';
@@ -195,22 +195,20 @@ export default function SettingsPage() {
             </h1>
             <p className="mt-1 text-sm text-gray-500">Connexion et sécurité</p>
           </div>
-          <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${
-            user?.isVerified
+          <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${user?.isVerified
               ? 'bg-emerald-100 text-emerald-700'
               : 'bg-amber-100 text-amber-700'
-          }`}
+            }`}
           >
             {user?.isVerified ? 'Vérifié' : 'Non vérifié'}
           </span>
         </header>
 
         {(message || error) && (
-          <div className={`rounded-2xl border px-4 py-3 text-sm ${
-            error
+          <div className={`rounded-2xl border px-4 py-3 text-sm ${error
               ? 'border-red-200 bg-red-50 text-red-600'
               : 'border-emerald-200 bg-emerald-50 text-emerald-700'
-          }`}
+            }`}
           >
             {error || message}
           </div>

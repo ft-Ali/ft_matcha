@@ -2,19 +2,30 @@ services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${DB_NAME:-matcha}
-      POSTGRES_USER: ${DB_USER:-matcha}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-matcha_password}
+    env_file:
+      - ./backend/.env
     ports:
       - "5433:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-matcha} -d ${DB_NAME:-matcha}"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 10
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      db:
+        condition: service_healthy
 
   backend:
     build: ./backend
@@ -46,5 +57,6 @@ services:
 
 volumes:
   db_data:
+  pgadmin_data:
   backend_node_modules:
   frontend_node_modules:

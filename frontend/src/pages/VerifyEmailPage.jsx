@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { authApi } from '@/api/auth';
-import { Button } from '@/components/ui';
+import { Button } from '@/components/UI';
 import { ROUTES } from '@/constants/routes';
 
 export default function VerifyEmailPage() {

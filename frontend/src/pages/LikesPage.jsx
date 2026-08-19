@@ -12,7 +12,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-} from '@/components/ui';
+} from '@/components/UI';
 import { IconEye, IconHeart, IconMapPin, IconMessage, IconSparkles } from '@/components/icons/Icons';
 import { formatNotificationTime } from '@/contexts/NotificationContext';
 import { profileApi } from '@/api/profile';

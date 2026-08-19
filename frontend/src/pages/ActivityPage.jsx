@@ -7,7 +7,7 @@ import {
   Button,
   Card,
   CardContent,
-} from '@/components/ui';
+} from '@/components/UI';
 import { NotificationTypeIcon } from '@/components/icons/Icons';
 import { ROUTES } from '@/constants/routes';
 import {
@@ -28,7 +28,7 @@ export default function ActivityPage() {
 
   const handleClick = async (notification) => {
     if (!notification.isRead) {
-      await markRead(notification.id).catch(() => {});
+      await markRead(notification.id).catch(() => { });
     }
     navigate(getNotificationRoute(notification));
   };
@@ -78,9 +78,8 @@ export default function ActivityPage() {
                       <button
                         type="button"
                         onClick={() => handleClick(activity)}
-                        className={`flex w-full items-center gap-3 px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-inset ${
-                          !activity.isRead ? 'bg-pink-50/50' : ''
-                        }`}
+                        className={`flex w-full items-center gap-3 px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-inset ${!activity.isRead ? 'bg-pink-50/50' : ''
+                          }`}
                         aria-label={`${label}, ${formatNotificationTime(activity.createdAt)}`}
                       >
                         <Avatar className="h-9 w-9 border border-purple-100">

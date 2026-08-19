@@ -6,7 +6,7 @@ import {
   AvatarImage,
   Badge,
   Button,
-} from '@/components/ui';
+} from '@/components/UI';
 import { IconBell, IconLogout, IconSettings, IconUser } from '@/components/icons/Icons';
 import { ROUTES } from '@/constants/routes';
 import { useAuth } from '@/contexts/AuthContext';
@@ -57,7 +57,7 @@ export default function AppTopBar() {
           || null;
         setPhotoUrl(url);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -80,7 +80,7 @@ export default function AppTopBar() {
 
   const handleNotificationClick = async (notification) => {
     if (!notification.isRead) {
-      await markRead(notification.id).catch(() => {});
+      await markRead(notification.id).catch(() => { });
     }
     closeAll();
     navigate(getNotificationRoute(notification));
@@ -150,9 +150,8 @@ export default function AppTopBar() {
                   key={notification.id}
                   type="button"
                   onClick={() => handleNotificationClick(notification)}
-                  className={`flex w-full items-start gap-3 border-b border-purple-50 px-4 py-3 text-left transition hover:bg-purple-50 ${
-                    !notification.isRead ? 'bg-pink-50/50' : ''
-                  }`}
+                  className={`flex w-full items-start gap-3 border-b border-purple-50 px-4 py-3 text-left transition hover:bg-purple-50 ${!notification.isRead ? 'bg-pink-50/50' : ''
+                    }`}
                 >
                   <div className="relative mt-0.5">
                     <Avatar className="h-10 w-10 border border-purple-100">

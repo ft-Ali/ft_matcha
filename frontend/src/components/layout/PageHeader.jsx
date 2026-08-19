@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui';
+import { Button } from '@/components/UI';
 import { ROUTES } from '@/constants/routes';
 
 export default function PageHeader({

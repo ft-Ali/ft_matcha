@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { authApi } from '@/api/auth';
-import { Button, Input, Label } from '@/components/ui';
+import { Button, Input, Label } from '@/components/UI';
 import { ROUTES } from '@/constants/routes';
 
 export default function ResetPasswordPage() {

@@ -8,7 +8,7 @@ import {
   Button,
   Card,
   CardContent,
-} from '@/components/ui';
+} from '@/components/UI';
 import {
   IconBell,
   IconChevronRight,
@@ -132,7 +132,7 @@ export default function DashboardPage() {
         unreadMessages: unread.count ?? 0,
         discoverTotal: discover.total ?? 0,
       });
-    }).catch(() => {}).finally(() => setLoading(false));
+    }).catch(() => { }).finally(() => setLoading(false));
   }, []);
 
   const displayName = profile?.firstName || user?.firstName || user?.username || 'Utilisateur';
@@ -373,9 +373,8 @@ export default function DashboardPage() {
                   type="button"
                   onClick={() => navigate(item.route)}
                   aria-current={item.active ? 'page' : undefined}
-                  className={`relative flex flex-col items-center gap-0.5 px-2 py-2 text-[10px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 ${
-                    item.active ? 'text-purple-600' : 'text-gray-400'
-                  }`}
+                  className={`relative flex flex-col items-center gap-0.5 px-2 py-2 text-[10px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 ${item.active ? 'text-purple-600' : 'text-gray-400'
+                    }`}
                 >
                   {badge > 0 && (
                     <span className="absolute right-1 top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-pink-500 px-0.5 text-[9px] font-bold text-white">

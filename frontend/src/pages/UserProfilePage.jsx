@@ -5,7 +5,7 @@ import {
   Button,
   Label,
   Textarea,
-} from '@/components/ui';
+} from '@/components/UI';
 import {
   IconChevronRight,
   IconHeart,
@@ -361,11 +361,10 @@ export default function UserProfilePage() {
         </div>
 
         {(message || error) && (
-          <div className={`mb-4 rounded-xl px-3 py-2 text-sm ${
-            error
+          <div className={`mb-4 rounded-xl px-3 py-2 text-sm ${error
               ? 'border border-red-200 bg-red-50 text-red-600'
               : 'border border-emerald-200 bg-emerald-50 text-emerald-700'
-          }`}
+            }`}
           >
             {error || message}
             {error && (
@@ -482,11 +481,10 @@ export default function UserProfilePage() {
                     key={photo.id}
                     type="button"
                     onClick={() => setActivePhotoId(photo.id)}
-                    className={`shrink-0 rounded-lg border-2 transition ${
-                      displayPhoto?.id === photo.id
+                    className={`shrink-0 rounded-lg border-2 transition ${displayPhoto?.id === photo.id
                         ? 'border-purple-500 ring-2 ring-purple-200'
                         : 'border-purple-100 opacity-80 hover:opacity-100'
-                    }`}
+                      }`}
                     aria-label="Voir cette photo"
                     aria-current={displayPhoto?.id === photo.id}
                   >
